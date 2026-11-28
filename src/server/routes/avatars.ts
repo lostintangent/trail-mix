@@ -11,7 +11,7 @@ import { byteHeaders, notFound } from './messages.ts';
 type Picture = { type: string; bytes: Uint8Array<ArrayBuffer> };
 
 /** What the Mailroom serves of its Avatar cache. Null means it holds no picture under the key. */
-export type AvatarBytes = { avatar: (key: string) => Promise<Picture | null> };
+type AvatarBytes = { avatar: (key: string) => Promise<Picture | null> };
 
 export async function serveAvatar(key: string, mailroom: AvatarBytes): Promise<Response> {
   const picture = await mailroom.avatar(key);

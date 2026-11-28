@@ -45,7 +45,6 @@ export default {
     if (reachesMailroom && !(await isChangeAllowed(env.VISITOR_CHANGES, request))) {
       return answer(tooManyChanges());
     }
-    if (asksIfOperator(url)) return answer(Response.json({ result: false }));
     // The app's responses say where their time went, so a member's browser can show it.
     const timing: Timed[] = [
       ...(isFirst ? [{ name: 'isolate', note: 'The Worker started for this request' }] : []),
@@ -80,19 +79,6 @@ export default {
     );
   },
 };
-
-/**
- * Whether a page opened before Members went is asking, by that server function's id, whether its
- * member is the operator. Nobody is now, so it hides Members rather than show it failing. Its id is
- * the hash of where the function was, so it stays the same in every build.
- */
-function asksIfOperator(url: URL): boolean {
-  return (
-    url.pathname ===
-      '/_serverFn/a6969e39de41deb4e8b9de8cb827341a0bd2092320434bc9d73e01414913a09c' &&
-    url.searchParams.get('payload')?.includes('"isOperator"') === true
-  );
-}
 
 /**
  * A response that sets the cookie sign-in keeps, where it keeps one. A socket's upgrade goes as it

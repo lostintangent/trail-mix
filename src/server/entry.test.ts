@@ -195,24 +195,6 @@ test('the signed-in member’s Mailroom is the only one the app is handed, whoev
   ]);
 });
 
-test('a page from before Members went is told its member isn’t the operator, and reaches no Mailroom', async () => {
-  const { env, opened } = developer();
-  reachedApp.length = 0;
-  // Its call, as Start's client sends it.
-  const call =
-    '{"t":{"t":10,"i":0,"p":{"k":["data"],"v":[{"t":10,"i":1,"p":{"k":["name","args"],"v":[{"t":1,"s":"isOperator"},{"t":9,"i":2,"a":[],"o":0}]},"o":0}]},"o":0},"f":127,"m":[]}';
-  const response = await worker.fetch(
-    new Request(
-      `${LOCAL}/_serverFn/a6969e39de41deb4e8b9de8cb827341a0bd2092320434bc9d73e01414913a09c?payload=${encodeURIComponent(call)}`,
-    ),
-    env,
-  );
-
-  expect(await response.json()).toEqual({ result: false });
-  expect(opened).toEqual([]);
-  expect(reachedApp).toEqual([]);
-});
-
 test('a command, a socket or a notification’s button that another site started is refused before sign-in is consulted', async () => {
   // With Access configured, consulting sign-in about a well-formed token fetches the team's
   // certificates, so a fetch that never happens shows sign-in was never asked.
