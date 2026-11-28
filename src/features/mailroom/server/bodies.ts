@@ -17,6 +17,7 @@ import {
 } from '../../mail/core/index.ts';
 import type { MailProvider } from '../../providers/index.ts';
 import type { EnvelopeIndex } from './envelope-index.ts';
+import { keyOf as columnsOf, noteIn } from './rows.ts';
 import type { Sql } from './schema.ts';
 import { headerOf } from './unsubscribe.ts';
 
@@ -37,7 +38,7 @@ export function bodyCache(ports: {
   bucket: R2Bucket;
   member: string;
   sql: Sql;
-  store: EnvelopeIndex;
+  store: Pick<EnvelopeIndex, 'reads'>;
   provider: (account: AccountId) => Promise<MailProvider>;
   /** Whether a message is the index's or the last full-text search found it, so it may be fetched. */
   isKnown: (ref: MessageRef) => boolean;
@@ -47,6 +48,19 @@ export function bodyCache(ports: {
   const { bucket, member, sql, store } = ports;
   /** Drafts this Mailroom filed, whose attachments the next version may carry before sync sees it. */
   const drafts = new Set<string>();
+
+  /**
+   * Notes that the cache owes a message's body a delete, should it hold one: a message the index
+   * let go, a full-text result's, which no sync will report gone, or a draft a newer one replaced.
+   */
+  const oweBody = (ref: MessageRef) => noteIn(sql, 'gone_bodies', ref);
+
+  /** Messages whose cached bodies are owed a delete, at most `most` of them. */
+  const owed = (most: number) =>
+    sql.all<MessageRef>(
+      `SELECT account, path, uid_validity AS uidValidity, uid FROM gone_bodies LIMIT ?`,
+      most,
+    );
 
   const keyOf = (ref: MessageRef) =>
     `${member}/${ref.account}/${encodeURIComponent(ref.path)}/${ref.uidValidity}/${ref.uid}`;
@@ -84,7 +98,7 @@ export function bodyCache(ports: {
     const fetched = new Uint8Array(await new Response(stream).arrayBuffer());
     await bucket.put(key, fetched);
     // A draft just saved is indexed by the sync its save owes.
-    if (!store.reads.message(ref) && !drafts.has(refKey(ref))) store.oweBody(ref);
+    if (!store.reads.message(ref) && !drafts.has(refKey(ref))) oweBody(ref);
     return fetched;
   };
 
@@ -170,7 +184,7 @@ export function bodyCache(ports: {
     /** Lets a draft a newer version replaced go, so the cache keeps only the newest's bytes. */
     replaced(ref: MessageRef) {
       drafts.delete(refKey(ref));
-      store.oweBody(ref);
+      oweBody(ref);
     },
 
     /**
@@ -180,12 +194,18 @@ export function bodyCache(ports: {
      */
     async letGo(): Promise<boolean> {
       for (let gone = 0; gone < BODIES_LET_GO.wake; gone += BODIES_LET_GO.delete) {
-        const refs = store.owedBodies(BODIES_LET_GO.delete);
+        const refs = owed(BODIES_LET_GO.delete);
         if (refs.length === 0) return false;
         await bucket.delete(refs.map(keyOf));
-        store.bodiesLetGo(refs);
+        sql.run(
+          `DELETE FROM gone_bodies WHERE (account, path, uid_validity, uid) IN (
+             SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'),
+                    json_extract(value, '$[2]'), json_extract(value, '$[3]')
+             FROM json_each(?))`,
+          JSON.stringify(refs.map(columnsOf)),
+        );
       }
-      return store.owedBodies(1).length > 0;
+      return owed(1).length > 0;
     },
 
     /**

@@ -102,9 +102,6 @@ export function envelopeIndex(sql: Sql, own: () => readonly string[] = () => [])
     role: (folder) => (roles ?? rolesNow()).get(folderKey(folder)),
   };
 
-  /** Notes that the Body cache owes a message's body a delete, should it hold one. */
-  const oweBody = (ref: MessageRef) => noteIn(sql, 'gone_bodies', ref);
-
   /**
    * Writes one change: its removals, then its messages. A message already held changes in place,
    * its flags or its conversation, or what it says when it is read again, so its links stand and
@@ -131,7 +128,8 @@ export function envelopeIndex(sql: Sql, own: () => readonly string[] = () => [])
       sql.run(`DELETE FROM messages WHERE rowid = ?`, gone.rowid);
       sql.run(`DELETE FROM links WHERE ${BY_REF}`, ...keyOf(ref));
       people.drop(ref, met);
-      oweBody(ref);
+      // The Body cache owes its body a delete, should it hold one.
+      noteIn(sql, 'gone_bodies', ref);
     }
     for (const message of change.put) {
       touched.add(message.conversation);
@@ -604,31 +602,6 @@ export function envelopeIndex(sql: Sql, own: () => readonly string[] = () => [])
              WHERE json_extract(message, '$.verified') = 1`,
           )
           .map((row) => senderOf(row.sender)),
-      );
-    },
-
-    /**
-     * Notes a message the index doesn't hold whose body the cache took, as a full-text result's,
-     * so its body goes as one whose message left the index does: no sync will report it gone.
-     */
-    oweBody,
-
-    /** Messages whose cached bodies are owed a delete, at most `most` of them. */
-    owedBodies(most: number): MessageRef[] {
-      return sql.all<MessageRef>(
-        `SELECT account, path, uid_validity AS uidValidity, uid FROM gone_bodies LIMIT ?`,
-        most,
-      );
-    },
-
-    /** Clears what was owed for bodies the cache has let go. */
-    bodiesLetGo(refs: readonly MessageRef[]) {
-      sql.run(
-        `DELETE FROM gone_bodies WHERE (account, path, uid_validity, uid) IN (
-           SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'),
-                  json_extract(value, '$[2]'), json_extract(value, '$[3]')
-           FROM json_each(?))`,
-        JSON.stringify(refs.map(keyOf)),
       );
     },
 
