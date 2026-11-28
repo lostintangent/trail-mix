@@ -81,9 +81,11 @@ export const NOTIFYING_CHECKING_MS = 4 * 60_000;
  */
 const ALARM_SLACK_MS = 1_000;
 
-/** What a wake of a Mailroom that is neither resting nor erasing goes by. */
+/** What a wake of a Mailroom that isn't erasing goes by. */
 export type Waking = {
   now: number;
+  /** Whether it holds any account to check. */
+  hasAccounts: boolean;
   /** Whether any device has its hint socket open. */
   isWatched: boolean;
   /** Whether any device is notified of new Inbox mail. */
@@ -96,20 +98,32 @@ export type Waking = {
 };
 
 /**
- * When the alarm next comes by the Mailroom's own clock, and whether this wake checks every
- * account. A visitor's Mailroom checks only while they have it open, or as it first fills, since
- * nothing reaches the demo mailbox from outside, and otherwise sleeps until its erase.
+ * When the Mailroom next wakes by its own clock, and whether this wake checks every account. One
+ * that holds no account or rests checks nothing, and sleeps until it erases itself. So does a
+ * visitor's, unless they have it open or it is first filling, since nothing reaches the demo
+ * mailbox from outside.
  */
 export function scheduleOf(
-  { now, isWatched, isNotifying, isVisitors, checkedAt, openedAt }: Waking,
+  { now, hasAccounts, isWatched, isNotifying, isVisitors, checkedAt, openedAt }: Waking,
   windDown: WindDown,
 ): { pollAt: number; isCheckDue: boolean } {
+  const isChecking =
+    hasAccounts &&
+    idlenessOf(openedAt, now, windDown) === 'open' &&
+    (isWatched || !isVisitors || checkedAt === 0);
+  if (!isChecking) return { pollAt: erasesAt(openedAt, windDown), isCheckDue: false };
   const checkingMs = isNotifying ? NOTIFYING_CHECKING_MS : CHECKING_MS;
-  const isChecking = isWatched || !isVisitors || checkedAt === 0;
-  const pollAt = isWatched
-    ? now + WATCHING_MS
-    : isChecking
-      ? now + checkingMs
-      : erasesAt(openedAt, windDown);
-  return { pollAt, isCheckDue: isChecking && now - checkedAt >= checkingMs - ALARM_SLACK_MS };
+  return {
+    pollAt: now + (isWatched ? WATCHING_MS : checkingMs),
+    isCheckDue: now - checkedAt >= checkingMs - ALARM_SLACK_MS,
+  };
 }
+
+/**
+ * When the alarm next comes: as the schedule wakes the Mailroom, or sooner for a send or a sign-in.
+ */
+export const alarmAt = (at: {
+  pollAt: number;
+  sendAt: number | undefined;
+  signInAt: number | undefined;
+}) => Math.min(at.pollAt, at.sendAt ?? at.pollAt, at.signInAt ?? at.pollAt);

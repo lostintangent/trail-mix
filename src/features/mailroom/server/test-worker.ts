@@ -65,6 +65,11 @@ export class TestMailroom extends Mailroom {
     return this.ctx.storage.getAlarm();
   }
 
+  /** Has no alarm set, as a release that set none for a Mailroom holding no account left it. */
+  forgetAlarm(): Promise<void> {
+    return this.ctx.storage.deleteAlarm();
+  }
+
   /** One wake now, as the alarm runs it: the steps it landed, and when the next alarm comes. */
   async wakeNow(): Promise<{ steps: number; alarm: number | null; openedAt: number }> {
     const steps = await this.wake();

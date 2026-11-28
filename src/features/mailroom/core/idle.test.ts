@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  alarmAt,
   erasesAt,
   idlenessOf,
   isWorthNoting,
@@ -57,6 +58,7 @@ describe('the wake schedule', () => {
   /** A member's Mailroom, closed, last checked five minutes ago. */
   const waking = (change: Partial<Waking> = {}): Waking => ({
     now,
+    hasAccounts: true,
     isWatched: false,
     isNotifying: false,
     isVisitors: false,
@@ -86,6 +88,30 @@ describe('the wake schedule', () => {
   test('a check is due up to a second early, since an alarm may come by another machine’s clock', () => {
     expect(scheduled({ checkedAt: now - 5 * MINUTE + 1000 }).isCheckDue).toBe(true);
     expect(scheduled({ checkedAt: now - 5 * MINUTE + 1001 }).isCheckDue).toBe(false);
+  });
+
+  test('a Mailroom holding no account checks nothing and sleeps until its erase, open or not', () => {
+    const erase = { pollAt: opened + 90 * DAY, isCheckDue: false };
+    expect(scheduled({ hasAccounts: false })).toEqual(erase);
+    expect(scheduled({ hasAccounts: false, isWatched: true, checkedAt: 0 })).toEqual(erase);
+  });
+
+  test('a resting Mailroom checks nothing and sleeps until its erase', () => {
+    expect(scheduled({ now: opened + 30 * DAY, checkedAt: 0 })).toEqual({
+      pollAt: opened + 90 * DAY,
+      isCheckDue: false,
+    });
+  });
+
+  test('the alarm comes as the schedule says, or sooner for a send or a sign-in', () => {
+    const pollAt = now + 5 * MINUTE;
+    expect(alarmAt({ pollAt, sendAt: undefined, signInAt: undefined })).toBe(pollAt);
+    expect(alarmAt({ pollAt, sendAt: now + MINUTE, signInAt: now + 2 * MINUTE })).toBe(
+      now + MINUTE,
+    );
+    expect(alarmAt({ pollAt, sendAt: now + DAY, signInAt: now + 2 * MINUTE })).toBe(
+      now + 2 * MINUTE,
+    );
   });
 
   test('a visitor’s Mailroom checks as it first fills and while it is open, and otherwise sleeps until its erase', () => {

@@ -50,6 +50,7 @@ import {
   type Unsubscribed,
 } from '../client/contract.ts';
 import {
+  alarmAt,
   erasesAt,
   idlenessOf,
   isWorthNoting,
@@ -267,6 +268,9 @@ export class Mailroom extends DurableObject implements Contract {
       void ctx.blockConcurrencyWhile(() => this.firstLook());
       void ctx.storage.setAlarm(Date.now());
     }
+    // Nothing but an account sets the alarm, and one may never come, or have gone under a release
+    // that left none set, so a Mailroom that holds none has it come by its erase.
+    if (this.book.all().length === 0) void this.wakeBy(erasesAt(this.openedAt, this.windDown));
   }
 
   /**
@@ -596,7 +600,8 @@ export class Mailroom extends DurableObject implements Contract {
    * once and picks up from the stored cursors. Returns how many steps it landed.
    *
    * A Mailroom long unopened rests: it checks no mail and watches nothing, sends only what is due,
-   * and sleeps until it erases itself, unless a send is due sooner. Then it erases itself.
+   * and sleeps until it erases itself, unless a send is due sooner. Then it erases itself. One that
+   * holds no account sleeps until its erase too, unless a sign-in is under way.
    */
   protected async wake(): Promise<number> {
     const idleness = idlenessOf(this.openedAt, Date.now(), this.windDown);
@@ -606,24 +611,13 @@ export class Mailroom extends DurableObject implements Contract {
     }
     // A sign-in polls first, so a long sync never keeps a member waiting on their code.
     await this.signingIn.poll();
-    const accounts = this.book.all();
-    if (accounts.length === 0) {
-      const signInAt = this.signingIn.nextWake();
-      if (signInAt !== undefined) await this.ctx.storage.setAlarm(signInAt);
-      return 0;
-    }
-    if (idleness === 'resting') {
-      this.queue.unwatchAll();
-      await this.sending.run(() => new Date().toISOString());
-      const erase = erasesAt(this.openedAt, this.windDown);
-      await this.ctx.storage.setAlarm(Math.min(erase, this.sending.nextWake() ?? erase));
-      return 0;
-    }
+    const hasAccounts = this.book.all().length > 0;
     const open = this.devices() > 0;
     const now = Date.now();
-    const { pollAt: poll, isCheckDue } = scheduleOf(
+    const { pollAt, isCheckDue } = scheduleOf(
       {
         now,
+        hasAccounts,
         isWatched: open,
         isNotifying: this.notifying.isAnyNotified(),
         isVisitors: this.isVisitors,
@@ -632,10 +626,26 @@ export class Mailroom extends DurableObject implements Contract {
       },
       this.windDown,
     );
+    const sleep = () =>
+      this.ctx.storage.setAlarm(
+        alarmAt({
+          pollAt,
+          sendAt: this.sending.nextWake(),
+          signInAt: this.signingIn.nextWake(),
+        }),
+      );
+    if (!hasAccounts) {
+      await sleep();
+      return 0;
+    }
+    if (idleness === 'resting') {
+      this.queue.unwatchAll();
+      await this.sending.run(() => new Date().toISOString());
+      await sleep();
+      return 0;
+    }
     // If this wake ends early, as an eviction would end it, the next one is already set.
-    await this.ctx.storage.setAlarm(
-      Math.min(poll, this.sending.nextWake() ?? poll, this.signingIn.nextWake() ?? poll),
-    );
+    await sleep();
     // A send that is due goes before sync, which can wait.
     await this.sending.run(() => new Date().toISOString());
     // And so do the drafts newer versions replaced, so sync finds only the newest.
@@ -662,7 +672,6 @@ export class Mailroom extends DurableObject implements Contract {
     const isFillingPeople = this.sql.transaction(() => this.store.fillPeople(PEOPLE_FILLED));
     // A save meanwhile owes a discard, and one whose server failed waits for the next check.
     const isOwingDiscards = this.drafts.owesDiscards(failing);
-    const sendAt = this.sending.nextWake() ?? poll;
     if (
       this.queue.owing() ||
       isOwingDiscards ||
@@ -670,12 +679,13 @@ export class Mailroom extends DurableObject implements Contract {
       isSweeping ||
       isOwingAvatars ||
       isResummarizing ||
-      isFillingPeople ||
-      sendAt <= Date.now()
+      isFillingPeople
     ) {
       await this.ctx.storage.setAlarm(Date.now());
-    } else
-      await this.ctx.storage.setAlarm(Math.min(poll, sendAt, this.signingIn.nextWake() ?? poll));
+    } else {
+      // A send already due comes at once all the same, since its time has passed.
+      await sleep();
+    }
     return landed;
   }
 

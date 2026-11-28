@@ -1073,8 +1073,33 @@ describe('The Mailroom', () => {
     expect(await cam.call('accounts')).toEqual([]);
     expect(await cam.call('folders')).toEqual([]);
     expect(await cam.call('outbox')).toEqual([]);
-    expect(await cam.call('alarmAt')).toBeNull();
+    // Should the member never come back, it erases itself as any unopened Mailroom does.
+    expect(await cam.call('alarmAt')).toBe((await cam.call<number>('lastOpened')) + 90 * DAY);
     device.close();
+  }, 60_000);
+
+  test('a Mailroom that holds no account erases itself all the same, whether none was added or the last was removed', async () => {
+    // A member who signs in and adds nothing: no sync or send will ever set the alarm.
+    const hal = member('hal', () => worker);
+    expect(await hal.call('accounts')).toEqual([]);
+    const opened = await hal.call<number>('lastOpened');
+    expect(await hal.call('alarmAt')).toBe(opened + 90 * DAY);
+
+    // One who adds an account and removes it: the next wake sleeps until the erase.
+    const added = await hal.call<Account>('addAccount', setup);
+    await hal.ready();
+    await hal.call('removeAccount', added.id);
+    const left = await hal.call<{ alarm: number; openedAt: number }>('wakeNow');
+    expect(left.alarm).toBe(left.openedAt + 90 * DAY);
+
+    // One whose last account went under a release that left no alarm: it sets one as it starts.
+    await hal.call('forgetAlarm');
+    await hal.call('restart').catch(() => {});
+    expect(await hal.call('alarmAt')).toBe((await hal.call<number>('lastOpened')) + 90 * DAY);
+
+    await hal.call('unopenedFor', 90);
+    expect((await hal.call<{ alarm: number | null }>('wakeNow')).alarm).toBeNull();
+    expect(await leftOf(hal)).toEqual({ tables: [], bodies: [] });
   }, 60_000);
 });
 
