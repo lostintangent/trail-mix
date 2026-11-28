@@ -285,12 +285,12 @@ export class TestMailroom extends Mailroom {
 
   /** Where a folder's sync stands, as its provider left the cursor. */
   cursorOf(account: string, path: string): string | null {
-    return this.store.cursor(account, path);
+    return this.store.cursor({ account, path });
   }
 
   /** Sets a folder's sync back to a cursor it left, so its next sync reports again what followed. */
   rewind(account: string, path: string, cursor: string): void {
-    this.store.saveCursor(account, path, cursor);
+    this.store.saveCursor({ account, path }, cursor);
   }
 
   private readonly pushed: SentPush[] = [];

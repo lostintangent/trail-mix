@@ -17,7 +17,7 @@ import { memoryIndex, type MemoryIndex } from '../../../../tests/memoryIndex.ts'
 import type { Page, PageAt } from '../client/contract.ts';
 import { envelopeIndex, type EnvelopeIndex } from './envelope-index.ts';
 import { pageAfter } from './lists.ts';
-import { RESUMMARIZE, upgrade, type Sql, type SqlValue } from './schema.ts';
+import { REREAD, RESUMMARIZE, upgrade, type Sql, type SqlValue } from './schema.ts';
 import { testSql } from './test-sql.ts';
 
 const FOLDERS: { account: string; path: string; role?: FolderRole }[] = [
@@ -1276,7 +1276,8 @@ describe('the people an address completes to', () => {
   });
 
   test('lets go of mail as it goes, moves to Junk, or goes unreported by a pass that reads its folder again', () => {
-    const store = fresh([ME]);
+    const sql = testSql();
+    const store = fresh([ME], sql);
     const ada = from('Ada Park', 'ada@example.com');
     const bo = from('Bo Lin', 'bo@example.com');
     const cy = from('Cy Moss', 'cy@example.com');
@@ -1285,11 +1286,10 @@ describe('the people an address completes to', () => {
 
     store.fold([{ type: 'gone', ref: ada }]);
     store.fold([{ type: 'gone', ref: bo }, ...arrive({ ...bo, path: 'Junk', uid: uid++ })]);
-    // A pass over the Inbox that reports nothing, as sync folds one.
-    store.noteReread('personal', 'INBOX', [], true);
-    store.fold(
-      store.endReread('personal', 'INBOX').map((ref): SyncEvent => ({ type: 'gone', ref })),
-    );
+    // A pass over the Inbox that reports nothing.
+    sql.run(REREAD);
+    const inbox = { account: 'personal', path: 'INBOX' };
+    store.land(inbox, { events: [{ type: 'reset', folder: inbox }], cursor: '1', more: false });
 
     expect(completed(store, 'example')).toEqual(['cy@example.com']);
     store.fold([{ type: 'gone', ref: kept }]);

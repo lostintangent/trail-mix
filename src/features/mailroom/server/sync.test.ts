@@ -300,7 +300,9 @@ test('a folder its server numbers again part way through a re-read starts the pa
   room.sql.run(REREAD);
   room.queue.folder({ account: 'personal', path: 'INBOX' });
   await room.queue.run({ steps: 1, ms: Infinity });
-  expect(room.store.isRereading('personal', 'INBOX')).toBe(true);
+  expect(room.sql.all(`SELECT rereading FROM folders WHERE path = 'INBOX'`)).toEqual([
+    { rereading: 1 },
+  ]);
   await room.servers.personal.resetUidValidity('INBOX');
   await room.queue.run(ALL);
 

@@ -19,6 +19,7 @@ import {
   type MessageRef,
   type SyncEvent,
 } from '../../mail/core/index.ts';
+import type { SyncBatch } from '../../providers/index.ts';
 import { senderOf } from '../core/avatars.ts';
 import { listsIn } from './lists.ts';
 import { isNotedAlike, peopleIn } from './people.ts';
@@ -335,8 +336,35 @@ export function envelopeIndex(sql: Sql, own: () => readonly string[] = () => [])
     return [...changed.values()];
   }
 
+  /**
+   * Folds a batch of events in order, each one seeing the writes of those before it, and returns
+   * the folders whose lists changed. Run it inside a transaction.
+   */
+  function fold(events: readonly SyncEvent[]): FolderRef[] {
+    roles = rolesNow();
+    try {
+      const mine = ownNow();
+      people.owed(mine);
+      const touched = new Set<ConversationId>();
+      const met = new Set<string>();
+      for (const event of events) write(applySyncEvent(reads, event), mine, touched, met);
+      people.recount(met);
+      for (const rowid of [...unwritten.keys()].sort((a, b) => a - b)) {
+        sql.run(
+          `INSERT INTO search (rowid, senders, recipients, subject, preview) VALUES (?, ?, ?, ?, ?)`,
+          rowid,
+          ...unwritten.get(rowid)!,
+        );
+      }
+      return settle(touched, roles);
+    } finally {
+      roles = undefined;
+      unwritten.clear();
+    }
+  }
+
   /** Whether a folder is being read again, as `REREAD` asks, and its pass hasn't ended. */
-  function isRereading(account: string, path: string): boolean {
+  function isRereading({ account, path }: FolderRef): boolean {
     return (
       sql.all<{ rereading: number }>(
         `SELECT rereading FROM folders WHERE account = ? AND path = ?`,
@@ -346,34 +374,63 @@ export function envelopeIndex(sql: Sql, own: () => readonly string[] = () => [])
     );
   }
 
+  /**
+   * Folds a batch of a folder being read again. Its first batch starts the folder over, but what
+   * the index holds stays, so no list empties: each message the pass reports folds in place, and
+   * once the pass ends, what it didn't report goes, as a sync would have let it go.
+   */
+  function reread({ account, path }: FolderRef, batch: SyncBatch): FolderRef[] {
+    // A batch that starts the folder over starts the pass over too.
+    if (batch.events.some(({ type }) => type === 'reset')) {
+      sql.run(`DELETE FROM reread WHERE account = ? AND path = ?`, account, path);
+    }
+    const events = batch.events.filter(({ type }) => type !== 'reset');
+    for (const event of events) if (event.type === 'message') noteIn(sql, 'reread', event.envelope);
+    const folded = fold(events);
+    if (batch.more) return folded;
+    const left = sql.all<MessageRef>(
+      `SELECT m.account, m.path, m.uid_validity AS uidValidity, m.uid FROM messages m
+        WHERE m.account = ? AND m.path = ? AND NOT EXISTS (
+          SELECT 1 FROM reread r
+           WHERE r.account = m.account AND r.path = m.path
+             AND r.uid_validity = m.uid_validity AND r.uid = m.uid)`,
+      account,
+      path,
+    );
+    sql.run(`DELETE FROM reread WHERE account = ? AND path = ?`, account, path);
+    sql.run(`UPDATE folders SET rereading = 0 WHERE account = ? AND path = ?`, account, path);
+    return [...folded, ...fold(left.map((ref): SyncEvent => ({ type: 'gone', ref })))];
+  }
+
+  /** Where a folder's sync has reached, which only its provider reads. */
+  function cursor({ account, path }: FolderRef): string | null {
+    return (
+      sql.all<{ cursor: string | null }>(
+        `SELECT cursor FROM folders WHERE account = ? AND path = ?`,
+        account,
+        path,
+      )[0]?.cursor ?? null
+    );
+  }
+
+  function saveCursor({ account, path }: FolderRef, reached: string) {
+    sql.run(`UPDATE folders SET cursor = ? WHERE account = ? AND path = ?`, reached, account, path);
+  }
+
   return {
     reads,
 
+    fold,
+
     /**
-     * Folds a batch of events in order, each one seeing the writes of those before it, and returns
-     * the folders whose lists changed. Run it inside a transaction with the cursor it reached.
+     * Lands a batch of a folder's sync with the cursor it reached, so the two are written together
+     * or not at all: folded, or for a folder being read again, folded in place as its pass goes.
+     * Returns the folders whose lists changed. Run it inside a transaction.
      */
-    fold(events: readonly SyncEvent[]): FolderRef[] {
-      roles = rolesNow();
-      try {
-        const mine = ownNow();
-        people.owed(mine);
-        const touched = new Set<ConversationId>();
-        const met = new Set<string>();
-        for (const event of events) write(applySyncEvent(reads, event), mine, touched, met);
-        people.recount(met);
-        for (const rowid of [...unwritten.keys()].sort((a, b) => a - b)) {
-          sql.run(
-            `INSERT INTO search (rowid, senders, recipients, subject, preview) VALUES (?, ?, ?, ?, ?)`,
-            rowid,
-            ...unwritten.get(rowid)!,
-          );
-        }
-        return settle(touched, roles);
-      } finally {
-        roles = undefined;
-        unwritten.clear();
-      }
+    land(folder: FolderRef, batch: SyncBatch): FolderRef[] {
+      const changed = isRereading(folder) ? reread(folder, batch) : fold(batch.events);
+      saveCursor(folder, batch.cursor);
+      return changed;
     },
 
     /** The folders an account has, as last listed, with their counts from the server. */
@@ -431,63 +488,26 @@ export function envelopeIndex(sql: Sql, own: () => readonly string[] = () => [])
       return gone;
     },
 
-    dropFolder(account: string, path: string) {
+    /**
+     * Forgets a folder the server no longer lists, once its events are folded. A folder a rename
+     * moved hands the path it moved to its cursor and its pass, since its messages went there.
+     */
+    dropFolder(account: string, path: string, to?: string) {
+      const from = { account, path };
+      if (to !== undefined) {
+        const reached = cursor(from);
+        if (reached !== null) saveCursor({ account, path: to }, reached);
+        if (isRereading(from)) {
+          sql.run(`UPDATE reread SET path = ? WHERE account = ? AND path = ?`, to, account, path);
+          sql.run(`UPDATE folders SET rereading = 1 WHERE account = ? AND path = ?`, account, to);
+        }
+      }
       sql.run(`DELETE FROM folders WHERE account = ? AND path = ?`, account, path);
       sql.run(`DELETE FROM reread WHERE account = ? AND path = ?`, account, path);
     },
 
-    isRereading,
-
-    /**
-     * Notes the messages a folder's pass reported, so what it didn't can go when it ends. A batch
-     * that starts the folder over starts the pass over too.
-     */
-    noteReread(account: string, path: string, refs: readonly MessageRef[], startsOver: boolean) {
-      if (startsOver) sql.run(`DELETE FROM reread WHERE account = ? AND path = ?`, account, path);
-      for (const ref of refs) noteIn(sql, 'reread', ref);
-    },
-
-    /** Ends a folder's pass, and returns what the index holds there that it didn't report. */
-    endReread(account: string, path: string): MessageRef[] {
-      const left = sql.all<MessageRef>(
-        `SELECT m.account, m.path, m.uid_validity AS uidValidity, m.uid FROM messages m
-          WHERE m.account = ? AND m.path = ? AND NOT EXISTS (
-            SELECT 1 FROM reread r
-             WHERE r.account = m.account AND r.path = m.path
-               AND r.uid_validity = m.uid_validity AND r.uid = m.uid)`,
-        account,
-        path,
-      );
-      sql.run(`DELETE FROM reread WHERE account = ? AND path = ?`, account, path);
-      sql.run(`UPDATE folders SET rereading = 0 WHERE account = ? AND path = ?`, account, path);
-      return left;
-    },
-
-    /** Carries a folder's pass to the path a rename gave it, where its messages moved. */
-    carryReread(account: string, from: string, to: string) {
-      if (!isRereading(account, from)) return;
-      sql.run(`UPDATE reread SET path = ? WHERE account = ? AND path = ?`, to, account, from);
-      sql.run(`UPDATE folders SET rereading = 1 WHERE account = ? AND path = ?`, account, to);
-    },
-
-    cursor(account: string, path: string): string | null {
-      return (
-        sql.all<{ cursor: string | null }>(
-          `SELECT cursor FROM folders WHERE account = ? AND path = ?`,
-          account,
-          path,
-        )[0]?.cursor ?? null
-      );
-    },
-
-    saveCursor(account: string, path: string, cursor: string) {
-      sql.run(
-        `UPDATE folders SET cursor = ? WHERE account = ? AND path = ?`,
-        cursor,
-        account,
-        path,
-      );
-    },
+    cursor,
+    saveCursor,
 
     ...listsIn(sql),
 
