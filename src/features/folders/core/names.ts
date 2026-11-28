@@ -12,7 +12,7 @@ export const isWithin = (ref: FolderRef, folder: Folder) =>
     (folder.delimiter !== undefined && ref.path.startsWith(`${folder.path}${folder.delimiter}`)));
 
 /** Where a folder nests: the folder it's inside, if any, and its own name. */
-export type Nesting = { parent?: Folder; name: string };
+type Nesting = { parent?: Folder; name: string };
 
 /**
  * Where a folder at `path` nests among its account's `folders`: inside the deepest of them whose
