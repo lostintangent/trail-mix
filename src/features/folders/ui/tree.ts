@@ -1,5 +1,11 @@
-import type { Account, Folder, FolderRef, FolderRole, View } from '../../mail/core/index.ts';
-import { isAt } from '../core/names.ts';
+import {
+  sameFolder,
+  type Account,
+  type Folder,
+  type FolderRef,
+  type FolderRole,
+  type View,
+} from '../../mail/core/index.ts';
 import type { FolderEdit } from './commands.ts';
 import { foldKey } from './folds.ts';
 import { folderName } from './name.ts';
@@ -87,13 +93,13 @@ export function accountLine(
  */
 export function folderLine(node: FolderNode, { view, folds, editing }: TreeState) {
   const { folder, children } = node;
-  const isRenaming = editing?.do === 'rename' && isAt(editing.folder, folder);
+  const isRenaming = editing?.do === 'rename' && sameFolder(editing.folder, folder);
   const namedAt = editing?.do === 'create' ? editing.parent : editing?.folder;
   const isNamingInside = !isRenaming && namedAt !== undefined && holds(node, namedAt);
   const isOpen = !folds.has(foldKey(folder)) || isNamingInside;
   return {
     isRenaming,
-    isSelected: view.in === 'folder' && isAt(view.folder, folder),
+    isSelected: view.in === 'folder' && sameFolder(view.folder, folder),
     isOpen,
     isHolding: !isOpen && view.in === 'folder' && holds(node, view.folder),
     count: isOpen ? folder.unread : unreadWithin(node),
@@ -135,4 +141,4 @@ const unreadInAccount = (nodes: readonly FolderNode[]): number =>
 
 /** Whether a folder is this node's or sits inside it. */
 const holds = ({ folder, children }: FolderNode, ref: FolderRef): boolean =>
-  isAt(ref, folder) || children.some((child) => holds(child, ref));
+  sameFolder(ref, folder) || children.some((child) => holds(child, ref));
