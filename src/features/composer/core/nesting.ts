@@ -10,7 +10,7 @@
  * can't make sense of as it was.
  */
 
-export type Nested = {
+type Nested = {
   /** The root, holding the body, holding what the body showed. */
   html: string;
   /** Every style sheet, scoped to the root. */

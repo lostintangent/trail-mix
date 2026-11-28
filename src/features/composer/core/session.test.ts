@@ -1,9 +1,8 @@
 import { expect, test } from 'bun:test';
-import { addressesIn, type Account, type Body, type Message } from '../../mail/core/index.ts';
+import type { Account, Body, Message } from '../../mail/core/index.ts';
 import { forwardOf, withForward } from './forward.ts';
 import { renderMarkdown } from './markdown.ts';
 import {
-  addressText,
   afterSave,
   draftInputOf,
   forwardingOf,
@@ -283,16 +282,4 @@ test('after a save, a file the saved draft doesn’t hold stays as bytes to send
   const notes = new File([new Uint8Array(3)], 'notes.txt');
   const saved = { account: 'personal', path: 'Drafts', uidValidity: 1, uid: 9 };
   expect(afterSave([{ file: notes }], saved, noBody)).toEqual([{ file: notes }]);
-});
-
-test('addresses read back from a field as they were written, names with commas included', () => {
-  const written = [
-    { name: 'Liddell, Alice', email: 'alice@example.com' },
-    grace,
-    { email: 'x@y.z' },
-  ];
-  expect(addressText(written)).toBe(
-    '"Liddell, Alice" <alice@example.com>, Grace Hopper <grace@example.com>, x@y.z',
-  );
-  expect(addressesIn(addressText(written))).toEqual(written);
 });

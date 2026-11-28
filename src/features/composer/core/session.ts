@@ -225,14 +225,3 @@ export function afterSave(
     return { ...part, in: saved };
   });
 }
-
-/** Addresses as the member reads and writes them in a field: `Name <address>`, comma-separated. */
-export function addressText(addresses: readonly Address[]): string {
-  return addresses
-    .map(({ name, email }) => {
-      if (!name) return email;
-      const quoted = /[",;<>()@[\]\\:]/.test(name) ? `"${name.replace(/(["\\])/g, '\\$1')}"` : name;
-      return `${quoted} <${email}>`;
-    })
-    .join(', ');
-}

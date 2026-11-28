@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { addressesIn } from '../../mail/core/index.ts';
 import {
   addressesOf,
   committed,
@@ -114,12 +115,21 @@ test('a chip edited goes back to be typed again, after what was typed becomes a 
     typing: 'Rae Chen <rae@example.com>',
   });
   expect(editing(field, 1).typing).toBe('theo');
-  expect(
-    editing({ chips: [{ address: { name: 'Chen, Rae', email: rae.email } }], typing: '' }, 0),
-  ).toEqual({
-    chips: [],
-    typing: '"Chen, Rae" <rae@example.com>',
-  });
+});
+
+test('a chip edited reads back as the address it was, a name with a comma or quote included', () => {
+  const written = [
+    { name: 'Chen, Rae', email: rae.email },
+    { name: 'Theo "T" Park', email: theo.email },
+    { email: 'bo@example.net' },
+  ];
+  const typings = written.map((address) => editing(fieldOf([address]), 0).typing);
+  expect(typings).toEqual([
+    '"Chen, Rae" <rae@example.com>',
+    '"Theo \\"T\\" Park" <theo@example.org>',
+    'bo@example.net',
+  ]);
+  expect(typings.flatMap(addressesIn)).toEqual(written);
 });
 
 test('what is typed completes to the people the field holds no chip for', () => {

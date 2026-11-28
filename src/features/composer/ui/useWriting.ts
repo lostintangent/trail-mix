@@ -48,6 +48,8 @@ export function useWriting(drafting: Drafting, recipients: Pick<Writing, 'to' | 
   const hasChosen = useRef(false);
   useEffect(() => {
     if (!recipients || hasChosen.current) return;
+    const { to, cc } = drafting.writing;
+    if (isSame(recipients.to, to) && isSame(recipients.cc, cc)) return;
     setFields((was) => ({ ...was, to: fieldOf(recipients.to), cc: fieldOf(recipients.cc) }));
     drafting.write({ ...drafting.writing, ...recipients });
     if (hasEdited.current) drafting.owe();

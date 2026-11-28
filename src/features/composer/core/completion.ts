@@ -1,5 +1,4 @@
 import { addressesIn, type Address } from '../../mail/core/index.ts';
-import { addressText } from './session.ts';
 
 /**
  * Writing an address field, To, Cc or Bcc. The field holds each address written as a chip, and
@@ -61,9 +60,13 @@ export function editing(field: AddressField, at: number): AddressField {
   return { chips: committed(removed(field, at)).chips, typing: textOf(chip) };
 }
 
-/** A chip as text, as it goes back to be written again. */
-export function textOf(chip: Chip): string {
-  return 'address' in chip ? addressText([chip.address]) : chip.text;
+/** A chip as text, as it goes back to be written again: `Name <address>`, as an address is read. */
+function textOf(chip: Chip): string {
+  if (!('address' in chip)) return chip.text;
+  const { name, email } = chip.address;
+  if (!name) return email;
+  const quoted = /[",;<>()@[\]\\:]/.test(name) ? `"${name.replace(/(["\\])/g, '\\$1')}"` : name;
+  return `${quoted} <${email}>`;
 }
 
 /** Whether the field holds anything to send to: a chip, or what's typed, which Send makes one. */

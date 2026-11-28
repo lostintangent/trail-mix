@@ -1,16 +1,16 @@
 import { useEffect, useEffectEvent, useSyncExternalStore } from 'react';
-import type { Drafting, Showing } from './drafting.ts';
+import type { Drafting, OnDraft } from './drafting.ts';
 
 /**
  * Shows a message being written in its composer: saves what's owed when the page hides or the
  * composer closes, and says how its saves go.
  */
-export function useAutosave(drafting: Drafting, onDraft: Showing['onDraft']) {
+export function useAutosave(drafting: Drafting, onDraft: OnDraft) {
   const draftTaken = useEffectEvent(onDraft);
   // A page that hides may never show again, and a composer that closes won't save later, so what
   // either owes is saved now.
   useEffect(() => {
-    drafting.show({ onDraft: (saved, replaced) => draftTaken(saved, replaced) });
+    drafting.show((saved, replaced) => draftTaken(saved, replaced));
     const hide = () => {
       if (document.visibilityState === 'hidden') drafting.hidden();
     };

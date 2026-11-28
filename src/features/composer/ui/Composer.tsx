@@ -34,7 +34,7 @@ import { Attachments, FilePicker } from './Files.tsx';
 import { Forwarding } from './Forwarding.tsx';
 import { Formatting, LinkField, type LinkRange } from './Formatting.tsx';
 import { ComposerSkeleton, Over, sheetStyles } from './sheet.tsx';
-import { startDrafting, type Drafting, type SaveState, type Showing } from './drafting.ts';
+import { startDrafting, type Drafting, type OnDraft, type SaveState } from './drafting.ts';
 import { useAutosave } from './useAutosave.ts';
 import { useVisibleBand } from './useVisibleBand.ts';
 import { useWriting, type AddressProblem } from './useWriting.ts';
@@ -60,7 +60,7 @@ type ComposerProps = {
    * Each draft the message takes, and the one it took the place of, so the reader can leave the
    * draft being written, and one being discarded, out of the conversation it shows.
    */
-  onDraft: Showing['onDraft'];
+  onDraft: OnDraft;
   /**
    * Sends the message, holding what was written, and the composer closes at once. Its last save
    * finishes behind it, and the message comes back if the send is undone.

@@ -22,15 +22,12 @@ const RETRIES_ONCE_CLOSED = 2;
 
 export type SaveState = 'unsaved' | 'saving' | 'saved' | 'failed';
 
-/** What the composer showing a message hears of its saves. */
-export type Showing = {
-  /**
-   * Each draft the message takes, and the one it took the place of: the one a save makes, as soon
-   * as the Mailroom answers, none from the moment a discard begins, and the same one again if the
-   * Mailroom refuses the discard.
-   */
-  onDraft: (saved: MessageRef | undefined, replaced: MessageRef | undefined) => void;
-};
+/**
+ * What the composer showing a message hears of its saves: each draft the message takes, and the one
+ * it took the place of. That is the one a save makes, as soon as the Mailroom answers, none from the
+ * moment a discard begins, and the same one again if the Mailroom refuses the discard.
+ */
+export type OnDraft = (saved: MessageRef | undefined, replaced: MessageRef | undefined) => void;
 
 /**
  * A message being written, saved to the account's Drafts as it is: shortly after typing pauses, at
@@ -55,16 +52,16 @@ export type Drafting = {
   /** Hears of each change to what is written, or to how its saves go, until it stops. */
   subscribe: (listener: () => void) => () => void;
   /** A composer shows it, and hears of its saves until another does. */
-  show: (showing: Showing) => void;
+  show: (onDraft: OnDraft) => void;
   /** Hears of each draft a save makes, as its `draft`, until it stops. */
   watch: (watcher: () => void) => () => void;
   /** What the member writes, which the next save saves. */
   write: (writing: Writing) => void;
   /** A change of the member's, which owes a save. */
   owe: () => void;
-  /** The page hides, and may never show again, so what's owed is saved now. */
+  /** The page hides, and may never show again, so what's owed is saved after any save on its way. */
   hidden: () => void;
-  /** Its composer closes, and won't save later, so what's owed is saved now. */
+  /** Its composer closes, and won't save later, so what's owed is saved as `hidden` saves it. */
   close: () => void;
   /** Send has it: no save starts until Send gives it back, since Send carries the last save itself. */
   hand: () => void;
@@ -98,7 +95,7 @@ export function startDrafting(
 ): Drafting {
   let { draft, writing } = start;
   let state: SaveState = draft ? 'saved' : 'unsaved';
-  let showing: Showing | undefined;
+  let showing: OnDraft | undefined;
   const { subscribe, tell } = listeners();
   const saves = listeners();
   let isOwed = false;
@@ -158,7 +155,7 @@ export function startDrafting(
         const replaces = older?.account === saved.account ? older : undefined;
         const made = await file(draftInputOf(saved), replaces);
         draft = made;
-        showing?.onDraft(made, older);
+        showing?.(made, older);
         saves.tell();
         if (older && !replaces) await mailroom.move([older], 'trash').catch(() => {});
         await rename(saved.attachments, made);
@@ -222,6 +219,11 @@ export function startDrafting(
     unnamed = undefined;
   };
 
+  /** Saves what's owed now, or once the save on its way has answered, rather than after a pause. */
+  const flush = () => {
+    if (isOwed) void (saving ? saving.then(save) : save());
+  };
+
   return {
     get draft() {
       return draft;
@@ -253,12 +255,10 @@ export function startDrafting(
       clearTimeout(timer);
       timer = setTimeout(() => void save(), owedWait(owedSince));
     },
-    hidden: () => {
-      if (isOwed) void save();
-    },
+    hidden: flush,
     close: () => {
       isClosed = true;
-      if (isOwed) void (saving ? saving.then(save) : save());
+      flush();
     },
     hand: () => {
       isHanded = true;
@@ -291,7 +291,7 @@ export function startDrafting(
       if (older && sameRef(older, saved)) return;
       if (carried) unnamed = { made: saved, attachments: carried };
       carried = undefined;
-      showing?.onDraft(saved, older);
+      showing?.(saved, older);
       saves.tell();
       if (older && older.account !== saved.account) {
         void mailroom.move([older], 'trash').catch(() => {});
@@ -307,13 +307,13 @@ export function startDrafting(
       isDiscarded = true;
       clearTimeout(timer);
       const pressed = draft;
-      if (pressed) showing?.onDraft(undefined, pressed);
+      if (pressed) showing?.(undefined, pressed);
       await saving;
       if (!draft) return;
-      if (draft !== pressed) showing?.onDraft(undefined, draft);
+      if (draft !== pressed) showing?.(undefined, draft);
       const moved = await mailroom.move([draft], 'trash').catch(() => undefined);
       if (!moved) {
-        showing?.onDraft(draft, undefined);
+        showing?.(draft, undefined);
         void toast({ type: 'error', body: 'Couldn’t discard the draft. It is still in Drafts.' });
         return;
       }

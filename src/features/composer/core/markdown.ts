@@ -130,7 +130,7 @@ function renderer(contentIds: ReadonlySet<string>): RendererObject<string, strin
 }
 
 /** The Content-ID a `cid:` URL names. RFC 2392 writes it percent-encoded and without brackets. */
-export function cidOf(href: string): string | undefined {
+function cidOf(href: string): string | undefined {
   if (!/^cid:/i.test(href)) return undefined;
   try {
     return decodeURIComponent(href.slice(4));
