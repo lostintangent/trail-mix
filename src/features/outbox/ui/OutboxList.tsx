@@ -11,7 +11,7 @@ import {
 import * as stylex from '@stylexjs/stylex';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Send } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { stampStyles } from '../../../app/theme/stamps.ts';
 import { ConversationListSkeleton } from '../../conversations/index.ts';
 import { focusRing, media, tm } from '../../../app/theme/tokens.stylex.ts';
@@ -31,6 +31,7 @@ import {
 } from '../core/standing.ts';
 import { Airmail } from './Airmail.tsx';
 import { closesFor } from './asked.ts';
+import { useWakeAt } from './clock.ts';
 import { outboxActions, type OutboxActions } from './sending.tsx';
 
 /**
@@ -193,19 +194,15 @@ const WHEN: ByStanding<string> = {
  */
 function useClock(outbox: readonly Outgoing[] | undefined): number {
   const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const changes = (outbox ?? []).flatMap((outgoing) => {
-      if (outgoing.state !== 'waiting' || outgoing.error !== undefined) return [];
-      const closes = closesFor(outgoing);
-      const counts = closes - UNDO_SECONDS * 1000;
-      if (now < counts) return [counts];
-      if (now >= closes) return [];
-      return [closes - Math.floor((closes - now - 1) / 1000) * 1000];
-    });
-    if (changes.length === 0) return;
-    const timer = setTimeout(() => setNow(Date.now()), Math.min(...changes) - now);
-    return () => clearTimeout(timer);
-  }, [outbox, now]);
+  const changes = (outbox ?? []).flatMap((outgoing) => {
+    if (outgoing.state !== 'waiting' || outgoing.error !== undefined) return [];
+    const closes = closesFor(outgoing);
+    const counts = closes - UNDO_SECONDS * 1000;
+    if (now < counts) return [counts];
+    if (now >= closes) return [];
+    return [closes - Math.floor((closes - now - 1) / 1000) * 1000];
+  });
+  useWakeAt(changes.length === 0 ? undefined : Math.min(...changes), setNow);
   return now;
 }
 
