@@ -9,9 +9,9 @@ import {
 } from '@astryxdesign/core/theme/tokens.stylex';
 import { VisuallyHidden } from '@astryxdesign/core/VisuallyHidden';
 import * as stylex from '@stylexjs/stylex';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Check, CircleAlert, Clock, CloudOff, Send, Undo2, X, type LucideIcon } from 'lucide-react';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 import { tooltipOf, UNDO_COMMAND, useCommands } from '../../commands/index.ts';
 import type { Address } from '../../mail/core/index.ts';
 import { conversationQuery } from '../../mailroom/client/index.ts';
@@ -23,19 +23,13 @@ import {
   isLeaving,
   isOnItsWay,
   isUndoable,
-  standingOfFollowed,
-  standingOfPress,
-  standingOfWait,
   type Standing,
 } from '../core/standing.ts';
 import { media } from '../../../app/theme/tokens.stylex.ts';
 import { ToastRule } from '../../../shared/ToastRule.tsx';
-import { useLatest } from '../../../shared/useLatest.ts';
 import { Airmail } from './Airmail.tsx';
-import { unreachedOf, useAsked } from './asked.ts';
-import { useTicking } from './clock.ts';
-import { undo as undoSend } from './undo.ts';
-import { offerUndo } from './undoable.ts';
+import { useAsked } from './asked.ts';
+import { useSendStanding } from './useSendStanding.ts';
 
 /** How long a toast stays once there is nothing left to do in it. */
 const LINGER_MS: Partial<Record<Standing['is'], number>> = {
@@ -68,9 +62,6 @@ export default function LeavingToast({
   closes: number;
   dismiss: () => void;
 }) {
-  const queryClient = useQueryClient();
-  const [undo, setUndo] = useState<'idle' | 'asking' | 'done' | { refused: string }>('idle');
-  const [now, setNow] = useState(Date.now);
   const { hand, seen } = useAsked(id) ?? {};
   const outgoing = seen?.last;
 
@@ -83,23 +74,8 @@ export default function LeavingToast({
     refetchInterval: CHECK_MS,
   });
   const isInSent = isUnsureItWent && holdsCopy(messages ?? [], outgoing?.messageId);
+  const { standing, undoing, undo } = useSendStanding(id, { seen, closes, isInSent });
 
-  // Undone once Undo has brought its message back, here or from its row in the Outbox. Until the
-  // Outbox shows the send, this device may still be asking the Mailroom for it.
-  const standing: Standing =
-    undo === 'done' || hand?.is === 'stopped'
-      ? { is: 'undone' }
-      : seen
-        ? standingOfFollowed(seen, closes, now, isInSent)
-        : standingOfPress(
-            standingOfWait(new Date(closes).toISOString(), closes, now),
-            unreachedOf(hand),
-          );
-
-  useTicking(
-    standing.is === 'counting' || (standing.is === 'unreached' && standing.isWaiting),
-    setNow,
-  );
   const linger = isUnsureItWent && standing.is === 'sending' ? GONE_MS : LINGER_MS[standing.is];
   const leave = useEffectEvent(dismiss);
   useEffect(() => {
@@ -112,51 +88,37 @@ export default function LeavingToast({
     if (hasFailed) leave();
   }, [hasFailed]);
 
-  const takeBack = async () => {
-    setUndo('asking');
-    const refused = await undoSend(queryClient, id);
-    setUndo(refused === undefined ? 'done' : { refused });
-  };
-
-  // While it counts, Undo in the registry, and its key, take this send back too.
-  const latestTakeBack = useLatest(takeBack);
-  const canTakeBack = isUndoable(standing) && undo === 'idle';
-  useEffect(() => {
-    if (!canTakeBack) return;
-    return offerUndo({ id, takeBack: () => void latestTakeBack.current() });
-  }, [canTakeBack, id, latestTakeBack]);
   const commands = useCommands();
   const goToOutbox = commands.find(({ id }) => id === 'go.outbox');
   const undoCommand = commands.find(({ id }) => id === UNDO_COMMAND);
 
   const who = briefly(outgoing?.to ?? to);
-  const refused = typeof undo === 'object' ? undo.refused : undefined;
+  const refused = typeof undoing === 'object' ? undoing.refused : undefined;
   const { icon, text: status } = said(standing, who);
   // A refused Undo stays said, as the send goes on to whatever it comes to.
   const text = refused ? `${refused} ${status}` : status;
-  const action =
-    isUndoable(standing) && undo !== 'done' ? (
-      <IconButton
-        label="Undo"
-        tooltip={undoCommand ? tooltipOf(undoCommand) : 'Undo'}
-        icon={<Icon icon={Undo2} size="sm" color="inherit" />}
-        variant="ghost"
-        size="sm"
-        isLoading={undo === 'asking'}
-        onClick={() => void takeBack()}
-      />
-    ) : goToOutbox && (standing.is === 'failed' || standing.is === 'retrying') ? (
-      <Button
-        label="Open Outbox"
-        variant="ghost"
-        size="sm"
-        onClick={() => {
-          dismiss();
-          void goToOutbox.run();
-        }}
-        xstyle={styles.action}
-      />
-    ) : null;
+  const action = isUndoable(standing) ? (
+    <IconButton
+      label="Undo"
+      tooltip={undoCommand ? tooltipOf(undoCommand) : 'Undo'}
+      icon={<Icon icon={Undo2} size="sm" color="inherit" />}
+      variant="ghost"
+      size="sm"
+      isLoading={undoing === 'asking'}
+      onClick={undo}
+    />
+  ) : goToOutbox && (standing.is === 'failed' || standing.is === 'retrying') ? (
+    <Button
+      label="Open Outbox"
+      variant="ghost"
+      size="sm"
+      onClick={() => {
+        dismiss();
+        void goToOutbox.run();
+      }}
+      xstyle={styles.action}
+    />
+  ) : null;
   return (
     <div {...stylex.props(styles.card)}>
       {isLeaving(standing) && <Airmail isRunning={isOnItsWay(standing)} />}

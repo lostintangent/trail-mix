@@ -1,21 +1,9 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useCommands } from '../../commands/index.ts';
-import { useLatest } from '../../../shared/useLatest.ts';
-import { standingOfLeaving, type Leaving } from '../core/leaving.ts';
+import type { Leaving } from '../core/leaving.ts';
 import { formatAhead } from '../core/later.ts';
-import { UNDO_SECONDS } from '../core/outbox.ts';
-import {
-  byStanding,
-  isUndoable,
-  standingOfPress,
-  type ByStanding,
-  type Standing,
-} from '../core/standing.ts';
-import { unreachedOf, useAsked } from './asked.ts';
-import { useTicking, useWakeAt } from './clock.ts';
-import { takeBack, undo as undoPress } from './undo.ts';
-import { offerUndo } from './undoable.ts';
+import { byStanding, isUndoable, type ByStanding, type Standing } from '../core/standing.ts';
+import { useSendStanding } from './useSendStanding.ts';
 
 /** What a send's line in its conversation says, and the one thing it offers to do. */
 type LeavingLine = {
@@ -32,41 +20,16 @@ type LeavingLine = {
 /**
  * A send followed to the end of its conversation, as its line there tells it while the member is
  * on that conversation: its countdown with Undo, the time it goes, that it's sending or went, or
- * why it didn't with the way to the Outbox. Undo pressed before the Mailroom has the send stops it,
- * or takes it back once the Mailroom does, and Undo's key reaches a send this device asked for
- * while it counts.
+ * why it didn't with the way to the Outbox.
  */
 export function useLeavingLine(leaving: Leaving): LeavingLine {
-  const queryClient = useQueryClient();
-  const standing = useLeavingStanding(leaving);
-  const [undo, setUndo] = useState<'idle' | 'asking' | { refused: string }>('idle');
-  const outgoing = leaving.seen?.last;
-
-  // A press of this device's that the Mailroom doesn't have yet stops, or is taken back once it
-  // does.
-  const press = async () => {
-    if (undo !== 'idle') return;
-    setUndo('asking');
-    const refused = outgoing
-      ? await takeBack(queryClient, outgoing)
-      : await undoPress(queryClient, leaving.id);
-    if (refused !== undefined) setUndo({ refused });
-  };
-
-  const isMine = useAsked(leaving.id) !== undefined;
-  const canTakeBack = isUndoable(standing) && undo === 'idle';
-  const latestPress = useLatest(press);
-  useEffect(() => {
-    if (!canTakeBack || !isMine) return;
-    return offerUndo({ id: leaving.id, takeBack: () => void latestPress.current() });
-  }, [canTakeBack, isMine, leaving.id, latestPress]);
-
+  const { standing, undoing, undo } = useSendStanding(leaving.id, leaving);
   const goToOutbox = useCommands().find((command) => command.id === 'go.outbox');
-  const refused = typeof undo === 'object' ? undo.refused : undefined;
+  const refused = typeof undoing === 'object' ? undoing.refused : undefined;
   const { said, reason: why } = byStanding(SAID, standing);
   const reason = [refused, why].filter(Boolean).join(' ') || undefined;
   const action: LeavingLine['action'] = isUndoable(standing)
-    ? { label: 'Undo', run: () => void press(), isBusy: undo === 'asking' }
+    ? { label: 'Undo', run: undo, isBusy: undoing === 'asking' }
     : goToOutbox && (standing.is === 'failed' || standing.is === 'retrying')
       ? { label: 'Open Outbox', run: () => void goToOutbox.run(), isBusy: false }
       : undefined;
@@ -102,18 +65,4 @@ function useTold(standing: Standing, reason: string | undefined): string {
   const [told, setTold] = useState({ key, text });
   if (told.key !== key) setTold({ key, text });
   return told.text;
-}
-
-/**
- * Where a send followed stands, now: its countdown turns over each second on time, and a wait for a
- * later time ends when its countdown begins. The rest come with the Outbox's snapshots, and until
- * the Outbox shows it, from this device's asking the Mailroom for it.
- */
-function useLeavingStanding(leaving: Leaving): Standing {
-  const [now, setNow] = useState(Date.now);
-  const hand = useAsked(leaving.id)?.hand;
-  const standing = standingOfLeaving(leaving, now);
-  useWakeAt(standing.is === 'scheduled' ? leaving.closes - UNDO_SECONDS * 1000 : undefined, setNow);
-  useTicking(standing.is === 'counting', setNow);
-  return leaving.seen ? standing : standingOfPress(standing, unreachedOf(hand));
 }

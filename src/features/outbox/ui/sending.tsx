@@ -13,7 +13,7 @@ import type { Leaving } from '../core/leaving.ts';
 import { briefly, type Standing } from '../core/standing.ts';
 import { askedFor, fail, handed, unreached, type Answer, type Press } from './asked.ts';
 import LeavingToast, { said } from './LeavingToast.tsx';
-import { takeBack } from './undo.ts';
+import { undo } from './undo.ts';
 
 /**
  * What the browser does with the Outbox, loaded when it's first wanted rather than with the first
@@ -155,7 +155,7 @@ export function outboxActions(queryClient: QueryClient) {
   };
   return {
     undo: async (outgoing: Outgoing) => {
-      const refusal = await takeBack(queryClient, outgoing);
+      const refusal = await undo(queryClient, outgoing.id, outgoing);
       if (refusal !== undefined) void toast({ type: 'error', body: refusal });
     },
     edit: async (outgoing: Outgoing) => {

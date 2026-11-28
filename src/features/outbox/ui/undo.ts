@@ -8,12 +8,17 @@ import { askedFor, closesFor, handed, pressOf, unreached, type Hand } from './as
 // loads with them rather than with the first screen.
 
 /**
- * Undo for a press: stops its hand-off while a save of its message is still on its way, which
- * brings the message back at once, asks the Mailroom to stop it while it's being asked, or takes
- * back its send once the Mailroom has it. Asks again until the Mailroom answers, and says why not if
+ * Undo for a send: for a press of this device's, stops its hand-off while a save of its message is
+ * still on its way, which brings the message back at once, asks the Mailroom to stop it while it's
+ * being asked, or takes back its send once the Mailroom has it, and for any other, takes back the
+ * send the Outbox showed as `outgoing`. Asks again until the Mailroom answers, and says why not if
  * it couldn't.
  */
-export async function undo(queryClient: QueryClient, id: string): Promise<string | undefined> {
+export async function undo(
+  queryClient: QueryClient,
+  id: string,
+  outgoing?: Outgoing,
+): Promise<string | undefined> {
   const asked = askedFor(id);
   switch (asked?.hand.is) {
     case 'saving':
@@ -25,7 +30,7 @@ export async function undo(queryClient: QueryClient, id: string): Promise<string
     case 'asked':
       return takeBack(queryClient, asked.hand.send);
     default:
-      return undefined;
+      return outgoing && takeBack(queryClient, outgoing);
   }
 }
 
@@ -80,10 +85,7 @@ async function stop(
  * window closed was too late, whatever the send has come to since, and anything else says the
  * Mailroom's reason.
  */
-export async function takeBack(
-  queryClient: QueryClient,
-  outgoing: Outgoing,
-): Promise<string | undefined> {
+async function takeBack(queryClient: QueryClient, outgoing: Outgoing): Promise<string | undefined> {
   try {
     const draft = await untilAnswered(() => mailroom.cancelSend(outgoing.id));
     queryClient.setQueryData(outboxQuery.queryKey, (held) =>
