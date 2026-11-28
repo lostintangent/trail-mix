@@ -50,7 +50,7 @@ import { useRestingSelection } from './useRestingSelection.ts';
 import { hiddenIn, type Hiding } from './useComposing.ts';
 
 /** The conversation the reader shows, with its messages and the account they belong to. */
-export type Reading = { id: ConversationId; conversation: Message[]; account: Account };
+type Reading = { id: ConversationId; conversation: Message[]; account: Account };
 
 /**
  * What a conversation's actions act on: the conversation once it's here, or what its row in the
@@ -75,7 +75,7 @@ export type ComposerPlace = 'docked' | 'filled' | 'over';
  * reader's sheet in place of a conversation's messages, with its actions where a conversation's are.
  * A thread open in it lies there instead, under the bundle's name as the way back.
  */
-export type OpenBundle = {
+type OpenBundle = {
   id: BundleId;
   /** Its row in the list, which names its repository while the bundle is on its way. */
   row: ListItem | undefined;
@@ -169,7 +169,7 @@ export function ReaderPane({
     if (listing) lastListing.current = listing;
   });
   const listed = [listing, lastListing.current].find((each) => each && each.id === rested);
-  const shown = listed || rested === lastListing.current?.id ? undefined : rested;
+  const shown = listed ? undefined : rested;
   const listedAccount = listed && bundlePartsOf(listed.id)?.account;
   // What a bundle's threads scroll in, once they are drawn.
   const [threadsScroller, setThreadsScroller] = useState<HTMLDivElement | null>(null);
