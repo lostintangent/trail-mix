@@ -8,10 +8,10 @@ import {
   type View,
 } from '../../src/features/mail/core/index.ts';
 import { PAGE_SIZE, type Page } from '../../src/features/mailroom/client/contract.ts';
-import { caFile, ports, running, start, stop } from '../mail-server/server.ts';
+import { caFile, running, start, stop } from '../mail-server/server.ts';
 import { startWorker, type LocalWorker } from '../workerd.ts';
 import { measuring, percentile, type BenchArea } from './budget.ts';
-import { member } from '../mailrooms.ts';
+import { member, setupOf } from '../mailrooms.ts';
 import {
   BENCH_INBOX,
   LONG_THREAD,
@@ -121,16 +121,10 @@ async function firstSync({ url, group }: LocalWorker, call: Call) {
   });
 
   try {
-    await call('addAccount', {
-      provider: 'imap',
-      name: 'Bench',
-      address: benchUser.email,
-      imap: { host: 'localhost', port: ports.imaps, secure: true },
-      smtp: { host: 'localhost', port: ports.submissions, secure: true },
-      password: benchUser.password,
-    });
+    await call('addAccount', setupOf(benchUser, 'Bench'));
     const added = performance.now();
     const deadline = added + BUDGET.firstSync * 2;
+    // Asked seldom, since each ask spends workerd CPU, which the batches are measured by.
     while ((await call<Account[]>('accounts'))[0]?.status !== 'ready') {
       if (performance.now() > deadline) throw new Error('The first sync did not finish.');
       await Bun.sleep(200);
