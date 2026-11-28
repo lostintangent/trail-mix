@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path/posix';
  * be named.
  *
  * - Features reach each other only through an `index.ts`.
+ * - Only `src/app` reaches past its theme, and `src/shared` reaches no feature and not `src/server`.
  * - A `core` module is framework-free: nothing it imports, directly or through other modules, may
  *   be React, Astryx, StyleX, Cloudflare or a mail library.
  * - One name, one meaning: no two modules of `src` export a type or an interface of the same name.
@@ -49,6 +50,28 @@ test('a feature that reaches past the index.ts of another feature is reported', 
   ]);
 });
 
+test('a module that reaches src/app past its theme, or src/shared into a feature or src/server, is reported', () => {
+  const graph = importGraph({
+    'src/app/theme/StampDot.tsx': 'export function StampDot() {}',
+    'src/app/router.tsx': 'export const router = {};',
+    'src/app/main.tsx': "import { router } from './router.tsx';",
+    'src/features/reader/ui/Sheet.tsx':
+      "import { StampDot } from '../../../app/theme/StampDot.tsx';",
+    'src/features/folders/ui/Tree.tsx': "import { router } from '../../../app/router.tsx';",
+    'src/shared/ToastRule.tsx': "import { StampDot } from '../app/theme/StampDot.tsx';",
+    'src/shared/later.ts': "import { safeMail } from '../features/reader/index.ts';",
+    'src/shared/build/deploy.ts': "import { env } from '../../server/env.ts';",
+    'src/features/reader/index.ts': 'export const safeMail = {};',
+    'src/server/env.ts': 'export const env = {};',
+  });
+
+  expect(layerShortcuts(graph)).toEqual([
+    'src/features/folders/ui/Tree.tsx imports src/app/router.tsx',
+    'src/shared/later.ts imports src/features/reader/index.ts',
+    'src/shared/build/deploy.ts imports src/server/env.ts',
+  ]);
+});
+
 test('a core that reaches a framework through other modules is reported with the path it took', () => {
   const graph = importGraph({
     'src/features/composer/core/render.ts': "import { toolbar } from '../ui/toolbar.ts';",
@@ -84,6 +107,7 @@ test('the repository keeps every rule', async () => {
 
   expect(graph.has('tests/boundaries.test.ts')).toBe(true);
   expect(featureShortcuts(graph)).toEqual([]);
+  expect(layerShortcuts(graph)).toEqual([]);
   expect(impureCores(graph)).toEqual([]);
   expect(homonyms(sources)).toEqual([]);
 });
@@ -99,6 +123,25 @@ function featureShortcuts(graph: Graph): string[] {
       if (owner && owner !== feature && !target.endsWith('/index.ts')) {
         shortcuts.push(`${path} imports ${target}`);
       }
+    }
+  }
+  return shortcuts;
+}
+
+/**
+ * Imports into `src/app` from outside it that reach past its theme, and imports from `src/shared`
+ * into a feature or `src/server`.
+ */
+function layerShortcuts(graph: Graph): string[] {
+  const shortcuts: string[] = [];
+  for (const [path, { modules }] of graph) {
+    for (const target of modules) {
+      const isPastTheme =
+        !path.startsWith('src/app/') &&
+        target.startsWith('src/app/') &&
+        !target.startsWith('src/app/theme/');
+      const isKnowing = path.startsWith('src/shared/') && /^src\/(features|server)\//.test(target);
+      if (isPastTheme || isKnowing) shortcuts.push(`${path} imports ${target}`);
     }
   }
   return shortcuts;

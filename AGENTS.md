@@ -161,6 +161,7 @@ src/
       trail-mix.ts     the Astryx theme
       built/           the theme compiled by `bun run theme`, which the app loads
       tokens.stylex.ts Trail Mix's own tokens
+      Pending.tsx, ReaderPage.tsx, SenderAvatar.tsx, StampDot.tsx and stamps.ts, the few things every feature draws with
   features/
     mail/core/         the shared vocabulary: model, conversation linking, the index fold, MIME, the address, previews, Authentication-Results
     providers/         provider.ts is the MailProvider contract
@@ -205,12 +206,12 @@ public/                the manifest, favicon.svg and the icons made from it, ser
 - A feature owns a framework-free `core`, its `server` code and its `ui`. Not every feature needs all three.
 - Features reach each other only through an `index.ts`. Inside a feature, modules import each other freely.
 - `mail/core` is the shared vocabulary that every other feature imports.
-- `src/app` and `src/server` compose features. `src/shared` holds only generic mechanics and knows no feature.
+- `src/app` and `src/server` compose features. Features and `src/shared` reach into `src/app` only for its theme. `src/shared` holds only generic mechanics and knows no feature.
 - `mailroom.ts` is the Mailroom's one class. It builds a module for each capability when it starts, hands each call to the module that owns it, and itself coordinates only what spans several, such as removing an account or erasing everything. `accounts.ts` keeps the accounts, `credentials.ts` seals their secrets, `sign-ins.ts` signs in at a vendor, and `connections.ts` reaches each server. `sync.ts` syncs, watches and checks mail. `envelope-index.ts` folds what sync reports, `rows.ts` is how its tables hold it, and `lists.ts`, `search.ts` and `people.ts` read it. `bodies.ts` is the Body cache and `avatars.ts` the Avatar cache. `drafts.ts` saves drafts and owes the versions they replace a discard, and `outbox.ts` drives the Outbox. `folders.ts` and `messages.ts` carry out the commands on each, `notifying.ts` tells notified devices, `unsubscribe.ts` posts one-click unsubscribes, `schema.ts` upgrades storage, `input.ts` checks what a browser sends, and `report.ts` logs what fails in work no call waits for.
 - `Workbench.tsx` lays out the panes and the phone track, and composes a hook for each capability. `useSelectedPlace` keeps the place and the open conversation together, `useOpensNewest` opens a view's newest conversation, and `useReadMark` marks it read. `useComposing` and `useSendWritten` own writing and sending, `usePanel` keeps a side panel, and `commands.ts` holds the workbench's own commands and which pane a phone shows. `ReaderPane.tsx` shows the selection, which `useRestingSelection` lets wait while it moves quickly, and `usePreloads` loads the reader and the composer before they're needed.
 - Imports are relative and carry their file extension. There is no path alias.
 - One name, one meaning. An exported type is declared in one module, under a name no other module in `src` exports, and an `index.ts` only re-exports it. A name that means two things is renamed where it has fewer readers.
-- `tests/boundaries.test.ts` walks the import graph and fails on a shortcut between features, on a `core` that reaches a framework, or on two modules in `src` that export a type of the same name.
+- `tests/boundaries.test.ts` walks the import graph and fails on a shortcut between features, on a module that reaches `src/app` past its theme, on a `src/shared` module that reaches a feature or `src/server`, on a `core` that reaches a framework, or on two modules in `src` that export a type of the same name.
 
 ## Writing Great Code
 
