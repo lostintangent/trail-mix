@@ -67,7 +67,7 @@ function message(uid: number, isDraft = false): Message {
     cc: [],
     subject: 'Lunch',
     preview: '',
-    flags: { seen: true, flagged: false, answered: false, draft: isDraft },
+    flags: { seen: true, flagged: false, draft: isDraft },
     hasAttachments: false,
     verified: false,
   };

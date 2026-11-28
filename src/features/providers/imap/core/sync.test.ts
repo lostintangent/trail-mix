@@ -7,7 +7,7 @@ import { flagsOf, planSync, type FolderState, type SyncPlan } from './sync.ts';
 const INBOX = { account: 'personal', path: 'INBOX' };
 const LAST_YEAR = '2025-11-10T00:00:00.000Z';
 
-const unread: Flags = { seen: false, flagged: false, answered: false, draft: false };
+const unread: Flags = { seen: false, flagged: false, draft: false };
 const read: Flags = { ...unread, seen: true };
 
 /**
@@ -287,7 +287,6 @@ test('IMAP flags are read without regard to case, and keywords are left out', ()
   expect(flagsOf(['\\SEEN', '\\flagged', '$Forwarded', 'Answered'])).toEqual({
     seen: true,
     flagged: true,
-    answered: false,
     draft: false,
   });
 });

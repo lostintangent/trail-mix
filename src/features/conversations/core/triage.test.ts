@@ -51,7 +51,7 @@ function message(
     subject: 'Lunch',
     date: `2026-11-0${uid % 9}T12:00:00Z`,
     preview: '',
-    flags: { seen, flagged, answered: false, draft: false },
+    flags: { seen, flagged, draft: false },
     hasAttachments: false,
     verified: false,
     conversation: 'c1',

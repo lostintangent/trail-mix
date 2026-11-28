@@ -136,7 +136,7 @@ export function planSync(
 }
 
 /** The flags a message has, each IMAP's system flag of its name. */
-const FLAG_NAMES = ['seen', 'flagged', 'answered', 'draft'] as const;
+const FLAG_NAMES = ['seen', 'flagged', 'draft'] as const;
 
 /** Reads IMAP's system flags, which compare without regard to case. Keywords are ignored. */
 export function flagsOf(imapFlags: Iterable<string>): Flags {

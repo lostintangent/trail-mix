@@ -177,7 +177,7 @@ describe('the member’s own forward', () => {
     subject: 'The cabin',
     date: '2026-11-10T09:00:00.000Z',
     preview: '',
-    flags: { seen: true, flagged: false, answered: false, draft: false },
+    flags: { seen: true, flagged: false, draft: false },
     hasAttachments: false,
     verified: false,
     conversation: 'c1',

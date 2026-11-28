@@ -38,7 +38,7 @@ function message(path: string, day: number, account = 'personal'): Message {
     subject: 'Lunch',
     date: `2026-11-${String(day).padStart(2, '0')}T12:00:00Z`,
     preview: '',
-    flags: { seen: true, flagged: false, answered: false, draft: false },
+    flags: { seen: true, flagged: false, draft: false },
     hasAttachments: false,
     verified: false,
     conversation: 'c1',

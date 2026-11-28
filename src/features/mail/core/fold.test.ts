@@ -8,7 +8,7 @@ import { seededRandom } from '../../../shared/random.ts';
 
 const NOTHING = { put: [], remove: [] };
 
-const read = { seen: true, flagged: false, answered: false, draft: false };
+const read = { seen: true, flagged: false, draft: false };
 
 test('a flag change rewrites that message alone', () => {
   const question = envelope('question');

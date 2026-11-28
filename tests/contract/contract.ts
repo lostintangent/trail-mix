@@ -150,7 +150,7 @@ export function describeContract(
         subject: 'Second',
         date: '2026-11-09T11:40:00.000Z',
         preview: 'The second message says hello.',
-        flags: { seen: false, flagged: false, answered: false, draft: false },
+        flags: { seen: false, flagged: false, draft: false },
         hasAttachments: true,
         list: { id: 'news.example.com' },
       });
@@ -210,7 +210,7 @@ export function describeContract(
       await world().deliver(message({ id: 'flag-me', subject: 'Flag me' }));
       const first = await syncAll('INBOX');
       const ref = refOf(arrived(first.events)[0]!);
-      const flags = { seen: true, flagged: true, answered: false, draft: false };
+      const flags = { seen: true, flagged: true, draft: false };
       await provider.setFlags([ref], { seen: true, flagged: true });
       const second = await syncAll('INBOX', first.cursor);
       expect(second.events).toEqual([{ type: 'flags', ref, flags }]);

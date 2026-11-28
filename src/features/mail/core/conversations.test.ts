@@ -135,7 +135,7 @@ test('a conversation opens on its newest message that is not a draft, or its new
   const message = (subject: string, date: string, draft = false) => ({
     ...envelope(subject, {
       date,
-      flags: { seen: true, flagged: false, answered: false, draft },
+      flags: { seen: true, flagged: false, draft },
     }),
     conversation: 'c',
   });

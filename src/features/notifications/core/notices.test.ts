@@ -20,7 +20,7 @@ function message(uid: number, change: Partial<Message> = {}): Message {
     subject: 'Trip photos',
     date: `2026-11-10T12:00:0${uid % 10}Z`,
     preview: 'Here are the ones from the ridge.',
-    flags: { seen: false, flagged: false, answered: false, draft: false },
+    flags: { seen: false, flagged: false, draft: false },
     hasAttachments: false,
     verified: false,
     conversation: `personal:mail:${uid}`,

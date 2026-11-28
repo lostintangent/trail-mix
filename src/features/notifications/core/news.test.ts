@@ -22,7 +22,7 @@ function arrived(uid: number, change: Partial<Envelope> = {}): SyncEvent {
       subject: `Message ${uid}`,
       date: new Date(NOW - 60_000).toISOString(),
       preview: '',
-      flags: { seen: false, flagged: false, answered: false, draft: false },
+      flags: { seen: false, flagged: false, draft: false },
       hasAttachments: false,
       verified: false,
       ...change,
@@ -42,7 +42,7 @@ describe('news in an Inbox already read', () => {
   });
 
   test('leaves out what the server reports seen, as mail read in another client', () => {
-    const seen = { seen: true, flagged: false, answered: false, draft: false };
+    const seen = { seen: true, flagged: false, draft: false };
     expect(uids(newsIn([arrived(42, { flags: seen }), arrived(41)], mark, READ))).toEqual([41]);
   });
 
@@ -72,7 +72,7 @@ describe('news in an Inbox already read', () => {
     const flags: SyncEvent = {
       type: 'flags',
       ref: { account: 'personal', path: 'INBOX', uidValidity: 7, uid: 41 },
-      flags: { seen: true, flagged: false, answered: false, draft: false },
+      flags: { seen: true, flagged: false, draft: false },
     };
     expect(newsIn([flags], mark, READ)).toEqual({ news: [], mark });
   });
@@ -107,10 +107,7 @@ describe('an Inbox started over', () => {
 describe('an Inbox synced before with nothing in it to mark', () => {
   test('finds news in its first mail, and marks it', () => {
     const read = newsIn(
-      [
-        arrived(3),
-        arrived(2, { flags: { seen: true, flagged: false, answered: false, draft: false } }),
-      ],
+      [arrived(3), arrived(2, { flags: { seen: true, flagged: false, draft: false } })],
       undefined,
       READ,
     );

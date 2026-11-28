@@ -157,13 +157,13 @@ export const sendOf = idOf('a send', 100);
 
 export const saveOf = idOf('a save', 100);
 
-const FLAGS: readonly (keyof Flags)[] = ['seen', 'flagged', 'answered', 'draft'];
+const FLAGS: readonly (keyof Flags)[] = ['seen', 'flagged', 'draft'];
 
 export function flagsOf(value: unknown): Partial<Flags> {
   const change: Partial<Flags> = {};
   for (const [name, on] of Object.entries(record(value, 'a flag change'))) {
     if (!(FLAGS as readonly string[]).includes(name) || typeof on !== 'boolean') {
-      throw new TypeError('Flags are seen, flagged, answered and draft, each on or off.');
+      throw new TypeError('Flags are seen, flagged and draft, each on or off.');
     }
     change[name as keyof Flags] = on;
   }

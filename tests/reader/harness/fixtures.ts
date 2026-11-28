@@ -43,7 +43,7 @@ function message(
     to: [me],
     cc: [],
     preview: '',
-    flags: { seen: true, flagged: false, answered: false, draft: false },
+    flags: { seen: true, flagged: false, draft: false },
     hasAttachments: false,
     verified: false,
     conversation: 'lunch',

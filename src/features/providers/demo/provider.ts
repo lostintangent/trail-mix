@@ -378,7 +378,7 @@ export function demoServer(
   };
 }
 
-const NEW: Flags = { seen: false, flagged: false, answered: false, draft: false };
+const NEW: Flags = { seen: false, flagged: false, draft: false };
 const SENT: Flags = { ...NEW, seen: true };
 const DRAFT: Flags = { ...SENT, draft: true };
 

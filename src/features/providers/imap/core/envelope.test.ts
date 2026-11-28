@@ -71,7 +71,7 @@ describe('attachments', () => {
 
 describe('an envelope', () => {
   const ref = { account: 'a', path: 'INBOX', uidValidity: 7, uid: 42 };
-  const flags = { seen: true, flagged: false, answered: false, draft: false };
+  const flags = { seen: true, flagged: false, draft: false };
 
   test('takes its ids, list and addresses from what IMAP reports', () => {
     const envelope = envelopeOf({

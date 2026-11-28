@@ -19,7 +19,7 @@ export type ConversationId = string;
 /** Folders are recognized by role, never by name. */
 export type FolderRole = 'inbox' | 'sent' | 'drafts' | 'archive' | 'trash' | 'junk';
 
-export type Flags = { seen: boolean; flagged: boolean; answered: boolean; draft: boolean };
+export type Flags = { seen: boolean; flagged: boolean; draft: boolean };
 
 export type Address = { name?: string; email: string };
 

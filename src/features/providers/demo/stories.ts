@@ -230,9 +230,6 @@ function placeAt(kind: DemoKind, rank: number) {
   const flags: Flags = {
     seen: step.from === 'me' || (newest ? !step.unread : random >= (thread.list ? 0.2 : 0.03)),
     flagged: step.from !== 'me' && (newest ? step.flagged === true : random < 0.02),
-    answered: thread.steps
-      .slice(index + 1)
-      .some((later) => later.from === 'me' && !(newest && later.draft)),
     draft,
   };
   return { cycle, key, index, thread, step, folder, flags };

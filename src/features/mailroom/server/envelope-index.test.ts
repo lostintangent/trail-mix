@@ -46,7 +46,7 @@ function fresh(own: readonly string[] = [], sql: Sql = testSql()): EnvelopeIndex
   return store;
 }
 
-const FLAGS = { seen: false, flagged: false, answered: false, draft: false };
+const FLAGS = { seen: false, flagged: false, draft: false };
 
 let uid = 1;
 const envelope = (id: string, init: Partial<Envelope> = {}) =>
@@ -129,7 +129,6 @@ function story(seed: number): SyncEvent[] {
         flags: {
           seen: random() < 0.5,
           flagged: random() < 0.2,
-          answered: false,
           draft: folder.role === 'drafts',
         },
         hasAttachments: random() < 0.2,
@@ -198,7 +197,7 @@ describe('a conversation’s row', () => {
     const store = fresh();
     const first = envelope('lunch', {
       date: '2026-11-09T09:00:00.000Z',
-      flags: { seen: true, flagged: true, answered: false, draft: false },
+      flags: { seen: true, flagged: true, draft: false },
     });
     const reply = envelope('re-lunch', {
       path: 'Sent',
@@ -207,7 +206,7 @@ describe('a conversation’s row', () => {
       subject: 'Re: lunch',
       preview: 'Friday works',
       date: '2026-11-09T10:00:00.000Z',
-      flags: { seen: true, flagged: false, answered: false, draft: false },
+      flags: { seen: true, flagged: false, draft: false },
       hasAttachments: true,
     });
     const again = envelope('re-re-lunch', {
@@ -448,7 +447,7 @@ describe('a conversation’s row', () => {
   test('leaves every list once its last message is gone', () => {
     const store = fresh();
     const only = envelope('alone', {
-      flags: { seen: false, flagged: true, answered: false, draft: false },
+      flags: { seen: false, flagged: true, draft: false },
     });
     store.fold(arrive(only));
     store.fold([{ type: 'gone', ref: only }]);
@@ -496,11 +495,11 @@ describe('a list', () => {
     const project = envelope('project', { path: 'Projects' });
     const draft = envelope('draft', {
       path: 'Drafts',
-      flags: { seen: true, flagged: false, answered: false, draft: true },
+      flags: { seen: true, flagged: false, draft: true },
     });
     const work = envelope('work', {
       account: 'work',
-      flags: { seen: false, flagged: true, answered: false, draft: false },
+      flags: { seen: false, flagged: true, draft: false },
     });
     const junk = envelope('junk', { path: 'Junk' });
     store.fold(arrive(project, draft, work, junk));

@@ -139,4 +139,4 @@ function forget(index: Index, held: readonly Message[]): IndexChange {
 
 /** Whether two messages' flags are the same. */
 export const sameFlags = (a: Flags, b: Flags): boolean =>
-  a.seen === b.seen && a.flagged === b.flagged && a.answered === b.answered && a.draft === b.draft;
+  a.seen === b.seen && a.flagged === b.flagged && a.draft === b.draft;
