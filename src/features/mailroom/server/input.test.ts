@@ -109,7 +109,7 @@ test('an id is text within its length, or else says what it isn’t', () => {
   }
 });
 
-test('a flag change names only the four flags, each on or off', () => {
+test('a flag change names only the three flags, each on or off', () => {
   expect(flagsOf({ seen: true, flagged: false })).toEqual({ seen: true, flagged: false });
   expect(() => flagsOf({ seen: 'true' })).toThrow(TypeError);
   expect(() => flagsOf({ deleted: true })).toThrow(TypeError);
