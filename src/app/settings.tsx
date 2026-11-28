@@ -8,7 +8,7 @@ import {
   typeScaleVars,
 } from '@astryxdesign/core/theme/tokens.stylex';
 import * as stylex from '@stylexjs/stylex';
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode, type Ref } from 'react';
 import { needsOf, type Notifications } from '../features/notifications/index.ts';
 import type { SettingsAt } from '../features/workbench/index.ts';
 import { AccentChoice, openAccentPicker } from './theme/AccentChoice.tsx';
@@ -19,7 +19,7 @@ import { media, tm } from './theme/tokens.stylex.ts';
  * Settings, on the reader's sheet, as the gear at the foot of the sidebar opens it: notifications
  * for this device, where the deployment has them, and the accent.
  * It gathers what each feature offers onto one page, and loads apart from the first screen. Opened
- * at a section, it brings that section into view, and opened at the accent it opens the picker too.
+ * at the accent, it brings Appearance into view and opens the picker.
  */
 export function Settings({
   at,
@@ -33,21 +33,17 @@ export function Settings({
   onAccent: (color: string | undefined) => void;
 }) {
   const accentId = useId();
-  const sections = useRef(new Map<SettingsAt, HTMLElement>());
-  const place = (name: SettingsAt) => (element: HTMLElement | null) => {
-    if (element) sections.current.set(name, element);
-    else sections.current.delete(name);
-  };
+  const appearance = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!at) return;
-    sections.current.get(at)?.scrollIntoView({ block: 'start' });
-    if (at === 'accent') openAccentPicker();
+    appearance.current?.scrollIntoView({ block: 'start' });
+    openAccentPicker();
   }, [at]);
 
   return (
     <ReaderPage title="Settings" xstyle={styles.page}>
       {notifications.isShown && (
-        <Section title="Notifications" place={place('notifications')}>
+        <Section title="Notifications">
           <Switch
             label="Notifications on this device"
             description={
@@ -64,7 +60,7 @@ export function Settings({
           />
         </Section>
       )}
-      <Section title="Appearance" place={place('accent')}>
+      <Section title="Appearance" ref={appearance}>
         <div {...stylex.props(styles.setting)}>
           <FieldLabel
             label="Accent color"
@@ -89,16 +85,16 @@ export function Settings({
 /** One section of Settings, under its heading, ruled off from the one above it. */
 function Section({
   title,
-  place,
+  ref,
   children,
 }: {
   title: string;
-  place: (element: HTMLElement | null) => void;
+  ref?: Ref<HTMLElement>;
   children: ReactNode;
 }) {
   const headingId = useId();
   return (
-    <section ref={place} aria-labelledby={headingId} {...stylex.props(styles.section)}>
+    <section ref={ref} aria-labelledby={headingId} {...stylex.props(styles.section)}>
       <h2 id={headingId} {...stylex.props(styles.heading)}>
         {title}
       </h2>

@@ -9,7 +9,7 @@ import { join } from 'node:path';
  * them.
  */
 
-export type Icon = {
+type Icon = {
   file: string;
   size: number;
   /** Fills the whole square, for a platform that cuts its own shape, rather than the favicon's. */

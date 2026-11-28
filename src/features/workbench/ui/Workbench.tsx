@@ -131,11 +131,8 @@ import {
   type AccountPageOf,
 } from '../../accounts/index.ts';
 
-/**
- * Where Settings opens: at one of its sections, or at the accent, whose picker it opens too. It opens
- * at its top otherwise.
- */
-export type SettingsAt = 'notifications' | 'accent';
+/** Where Settings opens: at the accent, whose picker it opens too. It opens at its top otherwise. */
+export type SettingsAt = 'accent';
 
 /** What can lie on the reader's sheet in place of a conversation. */
 type SheetPage = AccountPageOf | { as: 'settings'; at?: SettingsAt };
