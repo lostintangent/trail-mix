@@ -4,7 +4,7 @@ import { IconButton } from '@astryxdesign/core/IconButton';
 import { colorVars, durationVars, radiusVars } from '@astryxdesign/core/theme/tokens.stylex';
 import * as stylex from '@stylexjs/stylex';
 import type { StyleXStyles } from '@stylexjs/stylex';
-import { memo, useRef } from 'react';
+import { memo, useRef, type ComponentProps } from 'react';
 import { focusRing, media, tm } from '../../../app/theme/tokens.stylex.ts';
 import { LaterTooltip } from '../../../shared/LaterTooltip.tsx';
 import { tooltipOf, useCommands, type Command } from '../registry.ts';
@@ -89,12 +89,15 @@ function AccentButton({ command, tooltip }: { command: Command; tooltip: string 
 }
 
 /**
- * The registry's command of one id as an icon button. It finds the command as it renders, so the
- * same element serves every render, and a pane memoized around it renders only when it must.
+ * The registry's command of one id as its button. It finds the command as it renders, so the same
+ * element serves every render, and a pane memoized around it renders only when it must.
  */
-export function RegisteredCommandButton({ id, isAccent }: { id: string; isAccent?: boolean }) {
+export function RegisteredCommandButton({
+  id,
+  ...look
+}: { id: string } & Omit<ComponentProps<typeof CommandButton>, 'command'>) {
   const command = useCommands().find((each) => each.id === id);
-  return command ? <CommandButton command={command} isAccent={isAccent} /> : null;
+  return command ? <CommandButton command={command} {...look} /> : null;
 }
 
 const styles = stylex.create({

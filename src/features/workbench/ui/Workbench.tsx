@@ -157,6 +157,14 @@ const NEW_MESSAGE = <RegisteredCommandButton id="message.new" isAccent />;
 /** The Settings gear at the foot of the sidebar, drawn from its command. */
 const SETTINGS_GEAR = <RegisteredCommandButton id={OPEN_SETTINGS} />;
 
+/** What a phone's list island holds after the way to the folders: search, then Write. */
+const LIST_ISLAND = (
+  <>
+    <RegisteredCommandButton id={SEARCH_COMMAND} />
+    <RegisteredCommandButton id="message.new" primary="Write" />
+  </>
+);
+
 /** The button that folds a desktop's sidebar to its rail and back. */
 const FOLD = <FoldToggle />;
 
@@ -839,8 +847,6 @@ export function Workbench({
     [latestCommands],
   );
 
-  const newMessage = commands.find(({ id }) => id === 'message.new');
-  const searchAndCommands = commands.find(({ id }) => id === SEARCH_COMMAND);
   const writing =
     compose &&
     composerPlace &&
@@ -979,12 +985,7 @@ export function Workbench({
                 isCollapsed={!isPhone && list.isCollapsed}
                 onExpand={() => setList({ ...list, isCollapsed: false })}
                 onShowFolders={showFolders}
-                island={
-                  <>
-                    {searchAndCommands && <CommandButton command={searchAndCommands} />}
-                    {newMessage && <CommandButton command={newMessage} primary="Write" />}
-                  </>
-                }
+                island={LIST_ISLAND}
                 isUnreadOnly={isUnreadOnly}
                 actions={
                   (view.in === 'folder' || view.in === 'inbox') && (
