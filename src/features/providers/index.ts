@@ -30,7 +30,6 @@ export {
   refreshRequest,
   refreshed,
   withStandIn,
-  type Client,
   type DeviceSignIn,
   type Endpoint,
   type Polled,

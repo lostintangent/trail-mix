@@ -10,7 +10,6 @@ import {
   refreshRequest,
   refreshed,
   withStandIn,
-  type Client,
   type DeviceSignIn,
   type Polled,
   type Preset,
@@ -81,11 +80,11 @@ export function signingIn(ports: {
   /** The preset's sign-in, and the operator's app at its vendor, if this deployment has one. */
   const vendor = (
     preset: PresetName | undefined,
-  ): { signIn: DeviceSignIn; client: Client } | undefined => {
+  ): { signIn: DeviceSignIn; clientId: string } | undefined => {
     const device = preset && presetNamed(preset).device;
     if (ports.isDemo || !preset || !device || !(preset in APPS)) return undefined;
-    const id = ports.settings[APPS[preset as SignInPreset].id];
-    return id ? { signIn: device, client: { id } } : undefined;
+    const clientId = ports.settings[APPS[preset as SignInPreset].id];
+    return clientId ? { signIn: device, clientId } : undefined;
   };
 
   /** The preset a sign-in is for: the new account's, or that of the account signing in again. */
@@ -155,10 +154,10 @@ export function signingIn(ports: {
       return;
     }
     const deviceCode = await credentials.open(sealed, deviceCodeOf(pending.address));
-    const { signIn, client } = found;
+    const { signIn, clientId } = found;
     let result: Polled;
     try {
-      const answer = await ask(pollRequest(signIn, client, deviceCode));
+      const answer = await ask(pollRequest(signIn, clientId, deviceCode));
       result = polled(signIn, answer, pending.interval, Date.now());
     } catch (error) {
       // A vendor out of reach is asked again after the interval, until the code expires.
@@ -183,7 +182,7 @@ export function signingIn(ports: {
     const sealed = book.sealed(account);
     if (!found || !sealed) throw new Error(notSetUp(held.account.preset));
     const kept = await credentials.open(sealed, account);
-    const answer = await ask(refreshRequest(found.signIn, found.client, kept));
+    const answer = await ask(refreshRequest(found.signIn, found.clientId, kept));
     const result = refreshed(found.signIn, answer, kept, Date.now());
     if ('lapsed' in result) {
       report(result.lapsed);
@@ -225,7 +224,7 @@ export function signingIn(ports: {
       if (!found) throw new Error(notSetUp(preset));
 
       const now = Date.now();
-      const answer = await ask(codeRequest(found.signIn, found.client));
+      const answer = await ask(codeRequest(found.signIn, found.clientId));
       const code = codeFrom(found.signIn, answer, now);
       const pending = signing.started(address, pendingTo, code, now);
       const sealed = await credentials.seal(code.deviceCode, deviceCodeOf(address));

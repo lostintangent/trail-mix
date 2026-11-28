@@ -213,7 +213,7 @@ export async function atSignInPage(
  */
 export async function signedIn(origin: string, user: string, seconds?: number) {
   const signIn = { ...PRESETS.outlook.device, authority: `${origin}/consumers` };
-  const client = { id: 'test' };
+  const clientId = 'test';
   const send = async ({ url, form }: VendorRequest): Promise<VendorAnswer> => {
     const response = await fetch(url, { method: 'POST', body: form });
     return { status: response.status, body: await response.json() };
@@ -222,15 +222,15 @@ export async function signedIn(origin: string, user: string, seconds?: number) {
     if ('granted' in answer) return answer.granted;
     throw new Error(`The stand-in didn't sign ${user} in: ${JSON.stringify(answer)}`);
   };
-  const code = codeFrom(signIn, await send(codeRequest(signIn, client)), Date.now());
+  const code = codeFrom(signIn, await send(codeRequest(signIn, clientId)), Date.now());
   const lasting: Record<string, string> = seconds ? { expires_in: String(seconds) } : {};
   await atSignInPage(origin, code.code, { login_hint: user, ...lasting });
-  const poll = await send(pollRequest(signIn, client, code.deviceCode));
+  const poll = await send(pollRequest(signIn, clientId, code.deviceCode));
   let tokens = granted(polled(signIn, poll, 0, Date.now()));
   return {
     access: tokens.access,
     fresh: async () => {
-      const refresh = await send(refreshRequest(signIn, client, tokens.refresh));
+      const refresh = await send(refreshRequest(signIn, clientId, tokens.refresh));
       tokens = granted(refreshed(signIn, refresh, tokens.refresh, Date.now()));
       return tokens.access;
     },

@@ -21,9 +21,6 @@ export type DeviceSignIn = {
   whenRefused?: string;
 };
 
-/** The app the operator registered with the vendor. */
-export type Client = { id: string };
-
 /** A form-encoded POST to a vendor. */
 export type VendorRequest = { url: string; form: URLSearchParams };
 
@@ -68,35 +65,35 @@ const INTERVAL_SECONDS = 5;
 /** Refusals of a refresh that only a new sign-in answers. */
 const LAPSES = ['invalid_grant', 'interaction_required', 'consent_required', 'login_required'];
 
-// The requests
+// The requests, each naming by its `clientId` the app the operator registered with the vendor
 
-export function codeRequest(signIn: DeviceSignIn, client: Client): VendorRequest {
+export function codeRequest(signIn: DeviceSignIn, clientId: string): VendorRequest {
   return request(signIn, '/oauth2/v2.0/devicecode', {
-    client_id: client.id,
+    client_id: clientId,
     scope: signIn.scopes.join(' '),
   });
 }
 
 export function pollRequest(
   signIn: DeviceSignIn,
-  client: Client,
+  clientId: string,
   deviceCode: string,
 ): VendorRequest {
   return request(signIn, '/oauth2/v2.0/token', {
     grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
-    client_id: client.id,
+    client_id: clientId,
     device_code: deviceCode,
   });
 }
 
 export function refreshRequest(
   signIn: DeviceSignIn,
-  client: Client,
+  clientId: string,
   refresh: string,
 ): VendorRequest {
   return request(signIn, '/oauth2/v2.0/token', {
     grant_type: 'refresh_token',
-    client_id: client.id,
+    client_id: clientId,
     refresh_token: refresh,
     scope: signIn.scopes.join(' '),
   });

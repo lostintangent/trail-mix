@@ -56,13 +56,12 @@ async function signInWithDeviceCode(device: DeviceSignIn, clientId: string): Pro
     const body: unknown = await response.json().catch(() => null);
     return { status: response.status, body };
   };
-  const client = { id: clientId };
-  const started = codeFrom(device, await ask(codeRequest(device, client)), Date.now());
+  const started = codeFrom(device, await ask(codeRequest(device, clientId)), Date.now());
   console.error(`To sign in, open ${started.link} and enter the code ${started.code}.`);
   let interval = started.interval;
   while (Date.now() < started.expiresAt) {
     await Bun.sleep(interval);
-    const poll = await ask(pollRequest(device, client, started.deviceCode));
+    const poll = await ask(pollRequest(device, clientId, started.deviceCode));
     const result = polled(device, poll, interval, Date.now());
     if ('granted' in result) return result.granted.access;
     if ('refused' in result) throw new Error(result.refused);

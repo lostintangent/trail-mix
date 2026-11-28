@@ -13,7 +13,7 @@ import {
 import { PRESETS } from './presets.ts';
 
 const microsoft: DeviceSignIn = PRESETS.outlook.device;
-const app = { id: 'client' };
+const clientId = 'client';
 const NOW = Date.parse('2026-11-10T20:00:00Z');
 
 /** How Microsoft words a refusal: a first line, then IDs only its support reads. */
@@ -22,7 +22,7 @@ const withTrace = (first: string) =>
 
 describe('the requests', () => {
   test('a code is asked for with the preset’s scopes, at its authority', () => {
-    const request = codeRequest(microsoft, app);
+    const request = codeRequest(microsoft, clientId);
     expect(request.url).toBe('https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode');
     expect(Object.fromEntries(request.form)).toEqual({
       client_id: 'client',
@@ -32,14 +32,14 @@ describe('the requests', () => {
   });
 
   test('a poll redeems the device code, and a refresh the refresh token, at the token path', () => {
-    const poll = pollRequest(microsoft, app, 'device');
+    const poll = pollRequest(microsoft, clientId, 'device');
     expect(poll.url).toBe('https://login.microsoftonline.com/consumers/oauth2/v2.0/token');
     expect(Object.fromEntries(poll.form)).toEqual({
       grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
       client_id: 'client',
       device_code: 'device',
     });
-    const refresh = refreshRequest(microsoft, app, 'kept');
+    const refresh = refreshRequest(microsoft, clientId, 'kept');
     expect(refresh.url).toBe(poll.url);
     expect(Object.fromEntries(refresh.form)).toMatchObject({
       grant_type: 'refresh_token',

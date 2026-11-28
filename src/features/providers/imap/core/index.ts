@@ -16,7 +16,6 @@ export {
   polled,
   refreshRequest,
   refreshed,
-  type Client,
   type DeviceCode,
   type DeviceSignIn,
   type Polled,
