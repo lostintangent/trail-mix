@@ -180,16 +180,19 @@ test('a forward carries the original and its files under the note, opens again w
   await copy.getByRole('button', { name: 'More for this message' }).click();
   await page.getByRole('menuitem', { name: 'View source' }).click();
   const source = page.getByRole('dialog');
-  await source.getByText('Loading the source…').waitFor({ state: 'detached' });
+  // The dialog's code may still be on its way, so its loading line not being there yet says
+  // nothing. The raw source says it has come by leaving that line.
+  const raw = source.getByLabel('Raw source').filter({ hasNotText: 'Loading the source…' });
+  await raw.waitFor();
   const header = (name: string) =>
     source
       .locator('dt', { hasText: new RegExp(`^${name}$`, 'i') })
       .locator('xpath=following-sibling::dd[1]');
   await expect(header('Subject').textContent()).resolves.toBe('Fwd: Trip photos');
   await expect(header('X-Forwarded-Message-Id').textContent()).resolves.toMatch(/^<.+>$/);
-  const raw = await source.getByLabel('Raw source').textContent();
+  const sent = await raw.textContent();
   for (const said of ['---------- Forwarded message ---------', 'lake.png', 'ridge.png']) {
-    expect(raw).toContain(said);
+    expect(sent).toContain(said);
   }
 }, 120_000);
 
