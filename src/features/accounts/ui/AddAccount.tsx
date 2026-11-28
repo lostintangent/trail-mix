@@ -24,14 +24,13 @@ import {
   setupFrom,
   signInSetupFrom,
   type AccountForm,
-  type PresetServers,
 } from '../core/form.ts';
 import { DEMO_SAID, isDemoOnly, signInNotSetUp } from '../core/said.ts';
 import { Refusal } from './Refusal.tsx';
 import { SignInStep } from './SignInStep.tsx';
 import { formStyles } from './formStyles.ts';
 
-const ZOHO: PresetServers = PRESETS.zoho;
+const ZOHO = PRESETS.zoho;
 const MICROSOFT = PRESETS.outlook.device.vendor;
 
 /**

@@ -1,4 +1,5 @@
 import type { Account } from '../../mail/core/index.ts';
+import type { Endpoint, Preset } from '../../providers/imap/core/index.ts';
 
 /**
  * The add-account form, as the member fills it in, and the setup it becomes. Zoho is a preset whose
@@ -21,11 +22,8 @@ export type AccountForm = {
   smtpPort: string;
 };
 
-/** A host as the Mailroom reaches it: over TLS from the start, or else STARTTLS, never in the clear. */
-export type Server = { host: string; port: number; secure: boolean };
-
 /** What a preset fills in, and the ports and TLS it keeps. */
-export type PresetServers = { imap: Server; smtp: Server };
+type PresetServers = Pick<Preset, 'imap' | 'smtp'>;
 
 /** Where a form for a host of the member's own starts: IMAP and submission, both over TLS. */
 const OTHER: PresetServers = {
@@ -96,7 +94,7 @@ export function formProblems(form: AccountForm, accounts: readonly Account[]): P
  */
 export function setupFrom(form: AccountForm, zoho: PresetServers) {
   const isZoho = form.server === 'zoho';
-  const at = (host: string, port: string, preset: Server): Server => {
+  const at = (host: string, port: string, preset: Endpoint): Endpoint => {
     const number = Number(port.trim());
     return isZoho
       ? { host: host.trim(), port: preset.port, secure: preset.secure }
