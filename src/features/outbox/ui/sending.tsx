@@ -1,5 +1,4 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { Suspense } from 'react';
 import { reasonOf } from '../../../shared/reasons.ts';
 import { toast } from '../../../shared/toasts.tsx';
 import type { MessageRef, Outgoing } from '../../mail/core/index.ts';
@@ -121,11 +120,7 @@ export function showLeavingToast(leaving: Leaving, standing: Standing) {
       standing.is === 'counting'
         ? `Sending to ${who} in ${standing.seconds} seconds`
         : said(standing, who).text,
-    render: (dismiss) => (
-      <Suspense>
-        <LeavingToast id={id} to={to} closes={closes} dismiss={dismiss} />
-      </Suspense>
-    ),
+    render: (dismiss) => <LeavingToast id={id} to={to} closes={closes} dismiss={dismiss} />,
     // However it goes but put away, it has ended.
     onHide: () => {
       if (!following.isShown) return;
