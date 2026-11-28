@@ -5,7 +5,6 @@ export { isVerified, oneClickUnsubscribe } from './authentication.ts';
 export { folderAt, refKey, refOf, sameFolder, sameRef } from './refs.ts';
 export { linkIdsOf, messageIdOf, newestShown, referencesOf } from './conversations.ts';
 export {
-  asks,
   bundleIdOf,
   bundlePartsOf,
   bundleSummaryOf,

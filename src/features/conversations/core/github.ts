@@ -1,5 +1,4 @@
 import {
-  asks,
   isAsking,
   type BundleChip,
   type GitHubKind,
@@ -19,10 +18,9 @@ export type Fact = { label: string; asks: boolean };
  * failing all of those, what it is.
  */
 export function chipFactOf(chip: BundleChip): Fact {
-  const { kind, reason, outcome, state } = chip;
-  const asking = asks(chip);
-  if (reason !== undefined && isAsking(reason)) return { label: REASONS[reason], asks: asking };
-  if (outcome === 'failed') return { label: endedAs(kind, outcome), asks: asking };
+  const { kind, reason, outcome, state, unread } = chip;
+  if (reason !== undefined && isAsking(reason)) return { label: REASONS[reason], asks: unread };
+  if (outcome === 'failed') return { label: endedAs(kind, outcome), asks: unread };
   if (reason !== undefined && reason !== 'ci_activity')
     return { label: REASONS[reason], asks: false };
   if (outcome !== undefined) return { label: endedAs(kind, outcome), asks: false };

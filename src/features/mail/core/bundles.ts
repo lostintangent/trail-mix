@@ -55,7 +55,7 @@ export const isBundle = (item: ListItem): item is BundleSummary => 'kind' in ite
 export const isAsking = (reason: GitHubReason): boolean => ASKING.has(reason);
 
 /** Whether a thread's chip asks something of the member: unread, and asked to act or a failure. */
-export const asks = (chip: BundleChip): boolean =>
+const asks = (chip: BundleChip): boolean =>
   chip.unread &&
   ((chip.reason !== undefined && isAsking(chip.reason)) || chip.outcome === 'failed');
 
