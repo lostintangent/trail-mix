@@ -14,7 +14,7 @@ export function previewFrom({ plain, html }: { plain?: string; html?: string }):
  * written out, and entities its HTML wrote, and mail written in Trail Mix is Markdown too, so plain
  * text is read as its message shows it, by the words alone.
  */
-export function previewOf(text: string, html: boolean): string {
+function previewOf(text: string, html: boolean): string {
   return (html ? textOfHtml(text) : decodedEntities(text))
     .split(/\r\n|\r|\n/)
     .filter((line) => !line.trimStart().startsWith('>') && !DRAWN.test(line))

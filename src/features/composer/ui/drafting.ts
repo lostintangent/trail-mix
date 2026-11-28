@@ -2,7 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { Undo2 } from 'lucide-react';
 import { listeners } from '../../../shared/listeners.ts';
 import { toast } from '../../../shared/toasts.tsx';
-import { previewOf, sameRef, type MessageRef } from '../../mail/core/index.ts';
+import { previewFrom, sameRef, type MessageRef } from '../../mail/core/index.ts';
 import { bodyQuery, mailroom, untilAnswered, type LastSave } from '../../mailroom/client/index.ts';
 import {
   afterSave,
@@ -230,7 +230,7 @@ export function startDrafting(
       return writing;
     },
     get preview() {
-      return previewOf(draftInputOf(writing).markdown, false);
+      return previewFrom({ plain: draftInputOf(writing).markdown });
     },
     get state() {
       return state;

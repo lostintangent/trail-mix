@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { previewFrom, previewOf } from './preview.ts';
+import { previewFrom } from './preview.ts';
 
-const plain = (...lines: string[]) => previewOf(lines.join('\r\n'), false);
+const plain = (...lines: string[]) => previewFrom({ plain: lines.join('\r\n') });
 
 describe('a preview', () => {
   test('leaves out quoted lines and folds whitespace', () => {
@@ -11,7 +11,7 @@ describe('a preview', () => {
   });
 
   test('stops at 200 characters', () => {
-    expect(previewOf('word '.repeat(100), false)).toHaveLength(200);
+    expect(plain('word '.repeat(100))).toHaveLength(200);
   });
 });
 
@@ -135,11 +135,11 @@ describe('a preview of HTML', () => {
       '<html><head><title>Hi</title><style>p{color:red}</style></head><body>' +
       '<p>Fish &amp; chips&nbsp;at&#32;noon&#x21;</p><blockquote>old reply</blockquote><script>x()</script>' +
       '<p>See you</p></body></html>';
-    expect(previewOf(page, true)).toBe('Fish & chips at noon! See you');
+    expect(previewFrom({ html: page })).toBe('Fish & chips at noon! See you');
   });
 
   test('keeps a markup character that starts no tag', () => {
-    expect(previewOf('<p>2 &lt; 3 and 3 > 2</p>', true)).toBe('2 < 3 and 3 > 2');
+    expect(previewFrom({ html: '<p>2 &lt; 3 and 3 > 2</p>' })).toBe('2 < 3 and 3 > 2');
   });
 
   test('decodes the punctuation newsletters write as entities, and leaves out their padding', () => {
@@ -147,11 +147,11 @@ describe('a preview of HTML', () => {
       '<div style="display:none">It&rsquo;s here&hellip;' +
       '&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>' +
       '<p>**********</p><p>&ldquo;Spring&rdquo; &mdash; 20% off</p>';
-    expect(previewOf(page, true)).toBe('It’s here… “Spring” — 20% off');
+    expect(previewFrom({ html: page })).toBe('It’s here… “Spring” — 20% off');
   });
 
   test('keeps Markdown’s marks, since HTML shows them as written', () => {
-    expect(previewOf('<p>Use **bold** for `code`</p>', true)).toBe('Use **bold** for `code`');
+    expect(previewFrom({ html: '<p>Use **bold** for `code`</p>' })).toBe('Use **bold** for `code`');
   });
 });
 

@@ -15,7 +15,7 @@ import type { SMTPTransportGetSocket } from 'nodemailer/lib/smtp-transport';
 import PostalMime from 'postal-mime';
 import {
   messageIdOf,
-  previewOf,
+  previewFrom,
   type AccountId,
   type Flags,
   type Folder,
@@ -307,10 +307,9 @@ export function imapProvider(account: ImapAccount, network: Network): MailProvid
     for (const [uid, text] of plain) previews.set(uid, { plain: text });
     const html = await startsOf(
       connection,
-      [...parts].flatMap(([uid, { html }]) => {
-        const read = plain.get(uid);
-        return html && (read === undefined || !previewOf(read, false)) ? [{ uid, ...html }] : [];
-      }),
+      [...parts].flatMap(([uid, { html }]) =>
+        html && !previewFrom({ plain: plain.get(uid) }) ? [{ uid, ...html }] : [],
+      ),
       true,
     );
     for (const [uid, text] of html) previews.set(uid, { ...previews.get(uid), html: text });
