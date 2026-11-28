@@ -11,7 +11,7 @@
 const DAY_MS = 24 * 60 * 60_000;
 
 /** How long unopened before a Mailroom rests, and before it erases itself. */
-export type WindDown = { restsAfterMs: number; erasesAfterMs: number };
+type WindDown = { restsAfterMs: number; erasesAfterMs: number };
 
 /** A member's Mailroom rests after 30 days unopened, and erases itself after 90. */
 export const MEMBER_WIND_DOWN: WindDown = {

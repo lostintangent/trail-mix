@@ -39,7 +39,7 @@ export type FiledDraft = {
 };
 
 /** Who a draft is to and what it's about, as its send keeps them, and its Message-ID. */
-export type Addressing = Pick<Outgoing, 'messageId' | 'to' | 'subject'>;
+type Addressing = Pick<Outgoing, 'messageId' | 'to' | 'subject'>;
 
 /**
  * A request to save a draft: the id it is asked under, its own or the press of Send that carries

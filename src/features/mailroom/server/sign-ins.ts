@@ -34,7 +34,7 @@ const APPS = {
 } as const satisfies Record<SignInPreset, { id: string; standIn: string }>;
 
 /** The Worker's settings that signing in reads, as `APPS` names them. */
-export type AppSettings = Partial<Record<(typeof APPS)[SignInPreset]['id' | 'standIn'], string>>;
+type AppSettings = Partial<Record<(typeof APPS)[SignInPreset]['id' | 'standIn'], string>>;
 
 /** How long a vendor has to answer one request of a sign-in. */
 const VENDOR_PATIENCE_MS = 15_000;

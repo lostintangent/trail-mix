@@ -21,7 +21,7 @@ import { report } from './report.ts';
  * through sync. A hit outside the index is remembered with the rows, so that it opens like any
  * other until the next full-text search replaces it.
  */
-export type Found = {
+type Found = {
   text: string;
   /**
    * One per conversation, newest first by its newest hit and shown by that hit, as the index's own

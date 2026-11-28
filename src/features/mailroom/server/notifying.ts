@@ -18,8 +18,6 @@ import { deliver, pushKeyOf, type PushKey } from '../../notifications/server/ind
 import { report } from './report.ts';
 import type { Sql } from './schema.ts';
 
-export type Notifying = ReturnType<typeof notifying>;
-
 /** How many refs of messages the member moved into an Inbox are held, oldest dropped first. */
 const MOVED_IN_HELD = 1_000;
 

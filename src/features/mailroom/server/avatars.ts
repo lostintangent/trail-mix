@@ -40,13 +40,13 @@ import type { Sql } from './schema.ts';
 export type AvatarCache = ReturnType<typeof avatarCache>;
 
 /** A picture with the key it is kept and served under. */
-export type KeyedPicture = Picture & { key: string };
+type KeyedPicture = Picture & { key: string };
 
 /**
  * What a lookup of a domain found: its logo, and its site's icon when the logo doesn't make one
  * moot. A site that turned the Mailroom away keeps whatever icon it had.
  */
-export type DomainFound<P = KeyedPicture> = { logo?: P; icon?: P | 'none' | 'turned away' };
+type DomainFound<P = KeyedPicture> = { logo?: P; icon?: P | 'none' | 'turned away' };
 
 /** How long a lookup that couldn't reach DNS or Gravatar waits before it tries again. */
 const RETRY_MS = 60 * 60_000;
@@ -323,7 +323,7 @@ export function avatars(ports: {
 // Looking pictures up
 
 /** Where the Mailroom finds pictures: a domain's logo and icon, and a sender's photo. */
-export type AvatarSources = {
+type AvatarSources = {
   domain: (domain: string) => Promise<DomainFound<Picture>>;
   sender: (sender: string) => Promise<Picture | undefined>;
 };
@@ -343,7 +343,7 @@ const networkOf = (standIn: string | undefined) =>
     : avatarNetwork(INTERNET);
 
 /** The pictures the demo mailbox brings with it, so nothing is looked up. */
-export const demoSources: AvatarSources = {
+const demoSources: AvatarSources = {
   domain: (domain) => {
     const logo = DEMO_PICTURES.logos[domain];
     const icon = DEMO_PICTURES.icons[domain];
@@ -416,7 +416,7 @@ async function lookUpIcon(
 // The internet
 
 /** Where the Mailroom asks: DNS over HTTPS, Gravatar's pictures, and each domain's site. */
-export type Internet = { dns: string; gravatar: string; site: (domain: string) => string };
+type Internet = { dns: string; gravatar: string; site: (domain: string) => string };
 
 export const INTERNET: Internet = {
   // Cloudflare's DNS over HTTPS, which answers in JSON.

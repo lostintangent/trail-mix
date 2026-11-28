@@ -31,7 +31,7 @@ export type Connections = ReturnType<typeof connections>;
 export type ImapCode = { code: Awaited<ReturnType<typeof imap>>; network: Network };
 
 /** A password, or what gives each connection an access token from the account's vendor. */
-export type Secret = { pass: string } | { accessToken: () => Promise<string> };
+type Secret = { pass: string } | { accessToken: () => Promise<string> };
 
 type ImapConnection = Extract<Connection, { provider: 'imap' }>;
 
