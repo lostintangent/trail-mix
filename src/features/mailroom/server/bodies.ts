@@ -19,7 +19,6 @@ import type { MailProvider } from '../../providers/index.ts';
 import type { EnvelopeIndex } from './envelope-index.ts';
 import { keyOf as columnsOf, noteIn } from './rows.ts';
 import type { Sql } from './schema.ts';
-import { headerOf } from './unsubscribe.ts';
 
 /**
  * The Body cache: each message's raw bytes in the bucket, under the member's own prefix, fetched
@@ -108,16 +107,32 @@ export function bodyCache(ports: {
     return held && attachmentOf(held, index);
   };
 
+  /** A message's bytes, or the reason it's gone. */
+  const still = async (ref: MessageRef) => {
+    const held = await bytes(ref);
+    if (!held) throw new Error('That message is no longer in this mailbox.');
+    return held;
+  };
+
+  /** The address a message's one-click unsubscribe names, if its account's mail vouches for it. */
+  const oneClickIn = (held: Uint8Array, account: AccountId) =>
+    oneClickUnsubscribe(headerOf(held), ports.signersOf(account));
+
   return {
     bytes,
     attachment,
 
+    /**
+     * The address a message's one-click unsubscribe names, read from its bytes as the reader was
+     * shown it, so an unsubscribe checks the offer again from the message itself.
+     */
+    oneClickOf: async (ref: MessageRef) => oneClickIn(await still(ref), ref.account),
+
     /** A message's body as the reader shows it, with the one-click unsubscribe it offers. */
     async read(ref: MessageRef): Promise<Body> {
-      const held = await bytes(ref);
-      if (!held) throw new Error('That message is no longer in this mailbox.');
+      const held = await still(ref);
       const parsed = await PostalMime.parse(held);
-      const unsubscribe = oneClickUnsubscribe(headerOf(held), ports.signersOf(ref.account));
+      const unsubscribe = oneClickIn(held, ref.account);
       return {
         ...contentOf(parsed),
         attachments: parsed.attachments.map((each, index) => {
@@ -277,3 +292,19 @@ const attachmentIn = (attachment: Attachment, index: number): MimeAttachment => 
   content: new Uint8Array(attachment.content as ArrayBuffer),
   ...(attachment.contentId ? { contentId: attachment.contentId.replace(/^<|>$/g, '') } : {}),
 });
+
+/** A raw message's header, as text: its bytes up to the first empty line. */
+function headerOf(bytes: Uint8Array): string {
+  let end = bytes.length;
+  for (let at = bytes.indexOf(LF); at >= 0; at = bytes.indexOf(LF, at + 1)) {
+    const next = bytes[at + 1] === CR ? at + 2 : at + 1;
+    if (bytes[next] === LF || next >= bytes.length) {
+      end = at + 1;
+      break;
+    }
+  }
+  return new TextDecoder().decode(bytes.subarray(0, end));
+}
+
+const LF = 0x0a;
+const CR = 0x0d;

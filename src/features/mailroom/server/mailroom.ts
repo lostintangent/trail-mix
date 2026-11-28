@@ -174,8 +174,7 @@ export class Mailroom extends DurableObject implements Contract {
     signersOf: (account) => this.connections.signersOf(account),
   });
   private readonly oneClick = oneClick({
-    bytes: (ref) => this.bodies.bytes(ref),
-    signersOf: (account) => this.connections.signersOf(account),
+    oneClickOf: (ref) => this.bodies.oneClickOf(ref),
     demoLists: (account) => this.connections.demoLists(account),
     standIn: this.env.UNSUBSCRIBE_STAND_IN,
   });
