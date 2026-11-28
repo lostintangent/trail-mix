@@ -41,15 +41,16 @@ export default {
     const signed = await signIn(request, { reachesMailroom });
     if (signed instanceof Response) return signed;
     const { member, setCookie, isLetIn = true } = signed;
-    const answer = (response: Response) => withCookie(response, setCookie);
-    if (reachesMailroom && !(await isChangeAllowed(env.VISITOR_CHANGES, request))) {
-      return answer(tooManyChanges());
-    }
-    // The app's responses say where their time went, so a member's browser can show it.
+    // Each response says where its time went, so a member's browser can show it.
     const timing: Timed[] = [
       ...(isFirst ? [{ name: 'isolate', note: 'The Worker started for this request' }] : []),
       { name: 'access', ms: performance.now() - begun },
     ];
+    const answer = (response: Response) =>
+      finished(response, setCookie, [...timing, { name: 'worker', ms: performance.now() - begun }]);
+    if (reachesMailroom && !(await isChangeAllowed(env.VISITOR_CHANGES, request))) {
+      return answer(tooManyChanges());
+    }
 
     // A new stub each time it's reached, since one that threw stays broken. A visitor the demo's
     // gate hasn't let in reaches none, so no route, however it is reached, makes a Mailroom past it.
@@ -57,46 +58,40 @@ export default {
       if (!isLetIn) throw new Error('The demo’s gate hasn’t let this visitor in.');
       return env.MAILROOM.getByName(member);
     };
+    // How the app and a notification's buttons ask the Mailroom its queries and commands.
+    const asking = {
+      // Workers' RPC types widen tuples, such as a body's headers, to arrays, though each arrives
+      // as sent, so the app takes the stub as the contract says.
+      mailroom: mailroom as unknown as () => Mailroom,
+      timing,
+      received,
+      waitUntil: (work: Promise<unknown>) => ctx.waitUntil(work),
+    };
     if (url.pathname === '/updates') return answer(await updates(request, mailroom()));
     if (message) return answer(await serveMessageBytes(message, mailroom()));
     if (avatar) return answer(await serveAvatar(avatar, mailroom()));
     if (url.pathname === '/images') {
       return answer(env.DEMO_MAILBOX ? demoImages(request) : await proxyImage(request));
     }
-    if (url.pathname === '/notifications/act') return answer(await act(request, mailroom()));
-    const response = await start.fetch(request, {
-      context: {
-        // Workers' RPC types widen tuples, such as a body's headers, to arrays, though each arrives
-        // as sent, so the app takes the stub as the contract says.
-        mailroom: mailroom as unknown as () => Mailroom,
-        timing,
-        received,
-        waitUntil: (work) => ctx.waitUntil(work),
-      },
-    });
-    return answer(
-      withTiming(response, [...timing, { name: 'worker', ms: performance.now() - begun }]),
-    );
+    if (url.pathname === '/notifications/act') return answer(await act(request, asking));
+    return answer(await start.fetch(request, { context: asking }));
   },
 };
 
 /**
- * A response that sets the cookie sign-in keeps, where it keeps one. A socket's upgrade goes as it
- * is, since its page set the cookie already.
+ * A response as the Worker sends it: with the cookie sign-in keeps, where it keeps one, and a
+ * Server-Timing header of the parts of its time. On Cloudflare a clock stands still while code
+ * runs, so each part counts waiting, such as on the network or the Mailroom. A socket's upgrade
+ * goes as it is, since its page set the cookie already.
  */
-function withCookie(response: Response, setCookie: string | undefined): Response {
-  if (!setCookie || response.status === 101) return response;
-  const kept = new Response(response.body, response);
-  kept.headers.append('Set-Cookie', setCookie);
-  return kept;
-}
-
-/**
- * A response with a Server-Timing header of the parts of its time. On Cloudflare a clock stands
- * still while code runs, so each part counts waiting, such as on the network or the Mailroom.
- */
-function withTiming(response: Response, timing: readonly Timed[]): Response {
+function finished(
+  response: Response,
+  setCookie: string | undefined,
+  timing: readonly Timed[],
+): Response {
+  if (response.status === 101) return response;
   const timed = new Response(response.body, response);
+  if (setCookie) timed.headers.append('Set-Cookie', setCookie);
   timed.headers.set(
     'Server-Timing',
     timing

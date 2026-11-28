@@ -18,7 +18,7 @@ import {
  * asked again, since that would only add to its load.
  */
 export async function ask(
-  { mailroom, timing, received }: { mailroom: () => Mailroom; timing: Timed[]; received?: number },
+  { mailroom, timing, received }: Omit<Asking, 'waitUntil'>,
   call: Call<QueryName | CommandName>,
   wait: (ms: number) => Promise<void> = (ms) => new Promise((done) => setTimeout(done, ms)),
 ): Promise<unknown> {
@@ -35,6 +35,28 @@ export async function ask(
     }
   }
 }
+
+/**
+ * Asks a command, which runs to its end though whatever sent it has gone first, as a page closed
+ * straight after Send, or a service worker the browser stops once a button is pressed, has.
+ */
+export function askCommand(asking: Asking, call: Call<CommandName>): Promise<unknown> {
+  const answer = ask(asking, call);
+  asking.waitUntil(answer.catch(() => {}));
+  return answer;
+}
+
+/**
+ * What the Worker hands a request that asks the member's Mailroom: a way to reach it, a new stub
+ * each time, the parts of the request's time, which a call adds to, and when the request reached
+ * the Worker. `waitUntil` keeps the request's work running after its sender has gone.
+ */
+export type Asking = {
+  mailroom: () => Mailroom;
+  timing: Timed[];
+  received?: number;
+  waitUntil: (work: Promise<unknown>) => void;
+};
 
 /** How long each retry waits, before jitter: about a second and a quarter in all, at most. */
 const RETRY_WAITS_MS = [250, 1000];

@@ -1,19 +1,21 @@
-import type { Answered, Call, CommandName } from '../../features/mailroom/client/contract.ts';
+import {
+  askCommand,
+  isCloudflareFailure,
+  type Asking,
+} from '../../features/mailroom/client/ask.ts';
+import type { Call, CommandName } from '../../features/mailroom/client/contract.ts';
 
 /**
  * `POST /notifications/act` carries a notification's buttons, Archive and Mark read, from the
- * service worker to the signed-in member's Mailroom, as the commands a page would send. It sits
- * behind sign-in like every route. When the sign-in has lapsed, Access answers with a redirect
- * before this runs, and the service worker opens the conversation instead.
+ * service worker to the signed-in member's Mailroom, as the commands a page sends and the way a
+ * page sends them. It sits behind sign-in like every route. When the sign-in has lapsed, Access
+ * answers with a redirect before this runs, and the service worker opens the conversation instead.
  */
 
 /** What a button asks, as JSON: `{ action: 'archive' | 'read', message: MessageRef }`. */
 type Act = { action: 'archive' | 'read'; message: unknown };
 
-export async function act(
-  request: Request,
-  mailroom: { answer(call: Call<CommandName>, sentAt: number): Promise<Answered> },
-): Promise<Response> {
+export async function act(request: Request, asking: Asking): Promise<Response> {
   if (request.method !== 'POST') {
     return new Response('A notification’s button is a POST.', {
       status: 405,
@@ -24,10 +26,13 @@ export async function act(
   const call = callFor(asked);
   if (!call) return new Response('A button archives a message or marks it read.', { status: 400 });
   try {
-    await mailroom.answer(call, Date.now());
+    await askCommand(asking, call);
     return new Response(null, { status: 204 });
   } catch (error) {
-    return new Response(error instanceof Error ? error.message : String(error), { status: 409 });
+    // A refusal says why. A failure of Cloudflare's leaves open whether the button's command ran.
+    return new Response(error instanceof Error ? error.message : String(error), {
+      status: isCloudflareFailure(error) ? 503 : 409,
+    });
   }
 }
 

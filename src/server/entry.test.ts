@@ -34,15 +34,18 @@ function tried(reach: () => unknown): unknown {
 // The Mailroom and the demo's visitor gate run only on workerd, and the Worker here only names them.
 await mock.module('../features/mailroom/server/index.ts', () => ({ Mailroom: class {} }));
 await mock.module('cloudflare:workers', () => ({ DurableObject: class {} }));
-const { default: entry } = await import('./entry.ts');
 /** The Worker as Cloudflare calls it. Nothing here keeps work running past its response. */
-const worker = {
+const calling = ({ default: entry }: typeof import('./entry.ts')) => ({
   fetch: (request: Request, env: { [Name in keyof Cloudflare.Env]?: unknown }) =>
     entry.fetch(request, env as Cloudflare.Env, { waitUntil() {} } as unknown as ExecutionContext),
-};
+});
+const worker = calling(await import('./entry.ts'));
 
 /** The key of a picture a Mailroom's Avatar cache holds. */
 const PICTURE = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
+
+/** A message in the member's Inbox. */
+const REF = { account: 'personal', path: 'INBOX', uidValidity: 7, uid: 1 };
 
 /** Mailrooms by name, recording each one the Worker opened and each socket it was handed. */
 function mailrooms() {
@@ -75,9 +78,17 @@ function mailrooms() {
         },
         answer: (call: { name: string; args: unknown[] }) => {
           did.push([name, JSON.stringify(call)]);
-          return JSON.stringify(call.args[0]) === '["gone"]'
-            ? Promise.reject(new Error('That message is no longer in this mailbox.'))
-            : Promise.resolve({ value: undefined, reached: 0, ran: 0, spent: [], cold: false });
+          const refs = JSON.stringify(call.args[0]);
+          if (refs === '["gone"]') {
+            return Promise.reject(new Error('That message is no longer in this mailbox.'));
+          }
+          if (refs === '["busy"]') {
+            const overloaded = { retryable: true, overloaded: true };
+            return Promise.reject(
+              Object.assign(new Error('Durable Object is overloaded.'), overloaded),
+            );
+          }
+          return Promise.resolve({ value: undefined, reached: 0, ran: 0, spent: [], cold: false });
         },
       };
     },
@@ -113,9 +124,9 @@ test('the health endpoint answers without sign-in, with the version alone', asyn
 
 test('the app’s responses say where their time went, in names and times alone', async () => {
   // A module of its own is an isolate of its own, whose first request started it.
-  const { default: fresh } = (await import(`./entry.ts?isolate=${Date.now()}`)) as {
-    default: typeof worker;
-  };
+  const fresh = calling(
+    (await import(`./entry.ts?isolate=${Date.now()}`)) as typeof import('./entry.ts'),
+  );
   const { env } = developer();
   const timingOf = async (path: string) => {
     const response = await fresh.fetch(new Request(`${LOCAL}${path}`), env);
@@ -131,6 +142,21 @@ test('the app’s responses say where their time went, in names and times alone'
     /^access;dur=[\d.]+, mailroom;dur=12\.3;desc="conversation", worker;dur=[\d.]+$/,
   );
   expect(await timingOf('/')).toMatch(/^access;dur=[\d.]+, worker;dur=[\d.]+$/);
+  // A notification's button is timed as the command it stands for, and a route's bytes are timed.
+  const button = await fresh.fetch(
+    new Request(`${LOCAL}/notifications/act`, {
+      method: 'POST',
+      headers: { 'Sec-Fetch-Site': 'same-origin' },
+      body: JSON.stringify({ action: 'read', message: REF }),
+    }),
+    env,
+  );
+  expect(button.status).toBe(204);
+  expect(button.headers.get('Server-Timing')).toMatch(
+    /^access;dur=[\d.]+, mailroom;dur=[\d.]+;desc="setFlags", reached;dur=0, ran;dur=0, returned;dur=[\d.]+, worker;dur=[\d.]+$/,
+  );
+  const picture = await fresh.fetch(new Request(`${LOCAL}/avatars/${PICTURE}`), env);
+  expect(picture.headers.get('Server-Timing')).toMatch(/^access;dur=[\d.]+, worker;dur=[\d.]+$/);
   const health = await fresh.fetch(new Request(`${LOCAL}/health`), env);
   expect(health.headers.get('Server-Timing')).toBeNull();
 });
@@ -265,7 +291,7 @@ test('a message’s bytes come only from the signed-in member’s Mailroom, whoe
 
 test('a notification’s button reaches only the signed-in member’s Mailroom, as the command it stands for', async () => {
   const { env, did } = developer();
-  const ref = { account: 'personal', path: 'INBOX', uidValidity: 7, uid: 1 };
+  const ref = REF;
   const press = (body: unknown, init: RequestInit = {}) =>
     worker.fetch(
       new Request(`${LOCAL}/notifications/act?member=eve@example.com`, {
@@ -296,6 +322,9 @@ test('a notification’s button reaches only the signed-in member’s Mailroom, 
     409,
     'That message is no longer in this mailbox.',
   ]);
+  // A failure of Cloudflare's leaves open whether the command ran, so it never reads as a refusal.
+  const busy = await press({ action: 'archive', message: 'busy' });
+  expect([busy.status, await busy.text()]).toEqual([503, 'Durable Object is overloaded.']);
 });
 
 test('an avatar comes only from the signed-in member’s Avatar cache, as an image that runs nothing', async () => {
