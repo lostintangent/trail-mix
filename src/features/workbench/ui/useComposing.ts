@@ -91,45 +91,37 @@ export function useComposing(selected: ConversationId | undefined, leaving: read
     },
     [replyTo],
   );
-  /**
-   * Answers the selected conversation once its messages are at hand: within the key's own event
-   * when they are, so the reply and the cursor in it are in the page before the next key, which is
-   * then typed rather than taken as a command. Keys pressed while they come are the reply's too.
-   */
-  const reply = useCallback(
-    async (all: boolean) => {
-      if (selected === undefined) return;
-      const query = conversationQuery(selected);
-      const held = queryClient.getQueryData(query.queryKey);
-      if (held) return replyIn(held, all);
-      holdKeys();
-      const conversation = await queryClient.ensureQueryData(query).catch(() => []);
-      if (newestShown(conversation)?.flags.draft === false) replyIn(conversation, all);
-      else releaseKeys();
-    },
-    [queryClient, selected, replyIn],
-  );
   /** Forwards one message. */
   const forwardOne = useCallback(
     (message: Message) => start({ as: 'forward', original: message }),
     [start],
   );
   /**
-   * Forwards the selected conversation's newest message that isn't a draft, once it's at hand, and
-   * holds the keys pressed while it comes, as a reply does.
+   * Begins a reply or a forward of the selected conversation's newest message that isn't a draft,
+   * once its messages are at hand: within the key's own event when they are, so the composer and
+   * the cursor in it are in the page before the next key, which is then typed rather than taken as
+   * a command. Keys pressed while they come are the composer's too.
    */
-  const forward = useCallback(async () => {
-    if (selected === undefined) return;
-    const query = conversationQuery(selected);
-    let conversation = queryClient.getQueryData(query.queryKey);
-    if (!conversation) {
-      holdKeys();
-      conversation = await queryClient.ensureQueryData(query).catch(() => []);
-    }
-    const original = newestShown(conversation);
-    if (original?.flags.draft === false) forwardOne(original);
-    else releaseKeys();
-  }, [queryClient, selected, forwardOne]);
+  const fromNewest = useCallback(
+    async (begin: (message: Message) => void) => {
+      if (selected === undefined) return;
+      const query = conversationQuery(selected);
+      let conversation = queryClient.getQueryData(query.queryKey);
+      if (!conversation) {
+        holdKeys();
+        conversation = await queryClient.ensureQueryData(query).catch(() => []);
+      }
+      const newest = newestShown(conversation);
+      if (newest?.flags.draft === false) begin(newest);
+      else releaseKeys();
+    },
+    [queryClient, selected],
+  );
+  const reply = useCallback(
+    (all: boolean) => fromNewest((message) => replyTo(message, all)),
+    [fromNewest, replyTo],
+  );
+  const forward = useCallback(() => fromNewest(forwardOne), [fromNewest, forwardOne]);
   const openDraft = useCallback(
     (draft: Message, conversation: Message[]) => start({ as: 'draft', draft, conversation }),
     [start],
