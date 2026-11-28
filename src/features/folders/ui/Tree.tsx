@@ -15,7 +15,7 @@ import {
   type FolderNode,
   type TreeState,
 } from './tree.ts';
-import { AccountLine, FolderLine, FolderSkeletons, Row } from './TreeLine.tsx';
+import { AccountLine, FolderLine, FolderSkeletons, ViewRow } from './TreeLine.tsx';
 import { UNIFIED_VIEWS, type ViewCounts } from './views.ts';
 
 /**
@@ -43,7 +43,7 @@ export const ViewRows = memo(function ViewRows({
     <ul {...stylex.props(styles.rows)}>
       {UNIFIED_VIEWS.map(({ in: unified, label, icon }, at) => (
         <li key={unified}>
-          <Row
+          <ViewRow
             label={label}
             icon={icon}
             count={counts[unified]}

@@ -161,7 +161,7 @@ export const FolderLine = memo(function FolderLine({
         )
       }
     >
-      <Row
+      <ViewRow
         label={name}
         icon={folderIcon(folder)}
         depth={depth}
@@ -264,8 +264,8 @@ function Count({ count, isUnread }: { count: number; isUnread: boolean }) {
   return <span {...stylex.props(styles.count, isUnread && styles.countUnread)}>{count}</span>;
 }
 
-/** A view's or a folder's line, which opens it. */
-export function Row({
+/** The row that opens a view: a unified view's, or a folder's. */
+export function ViewRow({
   label,
   icon,
   depth,
