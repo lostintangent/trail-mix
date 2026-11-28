@@ -1,5 +1,5 @@
-import { isLoopback } from '../../../../shared/public-host.ts';
-import { namesThisMachine, type DeviceSignIn } from './device-sign-in.ts';
+import { isLoopback, namesThisMachine } from '../../../../shared/public-host.ts';
+import type { DeviceSignIn } from './device-sign-in.ts';
 
 /** Where a host listens. Implicit TLS when `secure`, STARTTLS otherwise. */
 export type Endpoint = { host: string; port: number; secure: boolean };

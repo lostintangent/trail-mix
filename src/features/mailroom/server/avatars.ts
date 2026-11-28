@@ -1,5 +1,6 @@
+import { namesThisMachine } from '../../../shared/public-host.ts';
 import { domainOf, type Hint, type Message } from '../../mail/core/index.ts';
-import { DEMO_PICTURES, namesThisMachine } from '../../providers/index.ts';
+import { DEMO_PICTURES } from '../../providers/index.ts';
 import type { BundlePage, Page } from '../client/contract.ts';
 import {
   avatarCandidates,

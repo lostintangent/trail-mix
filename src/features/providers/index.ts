@@ -24,7 +24,6 @@ export {
   authServersFor,
   codeFrom,
   codeRequest,
-  namesThisMachine,
   isFresh,
   pollRequest,
   polled,

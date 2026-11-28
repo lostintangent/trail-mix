@@ -1,6 +1,6 @@
-import { isPublicHttps } from '../../../shared/public-host.ts';
+import { isPublicHttps, namesThisMachine } from '../../../shared/public-host.ts';
 import { oneClickUnsubscribe, type AccountId, type MessageRef } from '../../mail/core/index.ts';
-import { namesThisMachine, type DemoServer } from '../../providers/index.ts';
+import type { DemoServer } from '../../providers/index.ts';
 import type { Unsubscribed } from '../client/contract.ts';
 
 /** What carries a POST: the internet, or the demo's list servers, which stand in for it. */

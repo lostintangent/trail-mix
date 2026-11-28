@@ -1,4 +1,4 @@
-import { isLoopback } from '../../../../shared/public-host.ts';
+import { namesThisMachine } from '../../../../shared/public-host.ts';
 
 /**
  * Signing in at a vendor instead of with a password: OAuth's device authorization grant (RFC 8628),
@@ -169,15 +169,6 @@ export function refreshed(
 export const isFresh = (tokens: Pick<Tokens, 'expiresAt'>, now: number) =>
   now < tokens.expiresAt - FRESH_MARGIN_MS;
 
-/**
- * Whether an address names this machine, as only a test's stand-in does: http or https, an exact
- * loopback host name, and no user name to dress another host as one.
- */
-export function namesThisMachine(address: string): boolean {
-  const url = URL.parse(address);
-  return url !== null && ['http:', 'https:'].includes(url.protocol) && isThisMachine(url);
-}
-
 // Reading what vendors send
 
 function tokensFrom(body: Fields, held: string | undefined, now: number): Tokens | undefined {
@@ -224,10 +215,4 @@ function request(
 }
 
 /** A page a browser may open: https, or plain http on this machine, as a test's stand-in serves. */
-function isPage(link: string): boolean {
-  const url = URL.parse(link);
-  return url?.protocol === 'https:' || (url?.protocol === 'http:' && isThisMachine(url));
-}
-
-/** Whether a URL names this machine: its exact host name, and no user name to dress another as it. */
-const isThisMachine = (url: URL) => isLoopback(url.hostname) && !url.username && !url.password;
+const isPage = (link: string) => URL.parse(link)?.protocol === 'https:' || namesThisMachine(link);

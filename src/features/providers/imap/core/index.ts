@@ -10,7 +10,6 @@ export {
 export {
   EXPIRED,
   codeFrom,
-  namesThisMachine,
   codeRequest,
   isFresh,
   pollRequest,

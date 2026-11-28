@@ -31,3 +31,17 @@ export const isPublicHttps = (url: URL | null, anyHost = false): boolean =>
 /** Whether a host names this machine, as a socket writes IPv6 or in a URL's brackets. */
 export const isLoopback = (hostname: string): boolean =>
   ['localhost', '127.0.0.1', '::1'].includes(hostname.replace(/^\[(.*)\]$/, '$1'));
+
+/**
+ * Whether an address names this machine, as only a test's stand-in does: http or https, an exact
+ * loopback host name, and no user name to dress another host as one.
+ */
+export function namesThisMachine(address: string): boolean {
+  const url = URL.parse(address);
+  return (
+    (url?.protocol === 'http:' || url?.protocol === 'https:') &&
+    isLoopback(url.hostname) &&
+    !url.username &&
+    !url.password
+  );
+}
