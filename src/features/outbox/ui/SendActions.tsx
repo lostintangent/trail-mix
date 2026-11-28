@@ -18,7 +18,7 @@ import * as stylex from '@stylexjs/stylex';
 import { ChevronDown, Send } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { focusRing, media, tm } from '../../../app/theme/tokens.stylex.ts';
-import { isApple, primaryShortcut, shortcutLabel, type Command } from '../../commands/index.ts';
+import { tooltipOf, type Command } from '../../commands/index.ts';
 import { SEND, SEND_LATER } from './sendCommands.ts';
 import { loadSending } from './useSend.ts';
 
@@ -50,9 +50,7 @@ export function SendActions({
     { type: 'divider' },
     { id: 'pick', label: 'Pick a date and time…', onClick: () => setPicking(true) },
   ];
-  const tooltip = send.shortcut
-    ? `Send (${shortcutLabel(primaryShortcut(send.shortcut), isApple)})`
-    : undefined;
+  const tooltip = send.shortcut ? tooltipOf(send) : undefined;
   return (
     <span {...stylex.props(styles.actions)}>
       <ButtonGroup label="Send" isDisabled={!isEnabled}>
