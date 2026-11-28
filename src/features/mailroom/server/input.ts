@@ -1,4 +1,5 @@
 import {
+  FOLDER_ROLES,
   bundlePartsOf,
   type AccountId,
   type Address,
@@ -58,10 +59,8 @@ export function folderOf(value: unknown): FolderRef {
   return { account, path };
 }
 
-const ROLES: readonly FolderRole[] = ['inbox', 'sent', 'drafts', 'archive', 'trash', 'junk'];
-
 export function destinationOf(value: unknown): FolderRef | FolderRole {
-  return typeof value === 'string' && (ROLES as readonly string[]).includes(value)
+  return typeof value === 'string' && (FOLDER_ROLES as readonly string[]).includes(value)
     ? (value as FolderRole)
     : folderOf(value);
 }

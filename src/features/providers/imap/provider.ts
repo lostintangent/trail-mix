@@ -14,6 +14,7 @@ import type SMTPTransport from 'nodemailer/lib/smtp-transport';
 import type { SMTPTransportGetSocket } from 'nodemailer/lib/smtp-transport';
 import PostalMime from 'postal-mime';
 import {
+  FOLDER_ROLES,
   messageIdOf,
   previewFrom,
   type AccountId,
@@ -857,8 +858,8 @@ async function imapConnection(
 }
 
 /** Each role is the SPECIAL-USE attribute of its name, which compares without regard to case. */
-const ROLES: readonly FolderRole[] = ['inbox', 'sent', 'drafts', 'archive', 'trash', 'junk'];
-const roleOf = (specialUse = '') => ROLES.find((role) => `\\${role}` === specialUse.toLowerCase());
+const roleOf = (specialUse = '') =>
+  FOLDER_ROLES.find((role) => `\\${role}` === specialUse.toLowerCase());
 
 /** What each connection's server said when it last refused a command. */
 const refusals = new WeakMap<ImapFlow, string>();

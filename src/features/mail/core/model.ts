@@ -17,7 +17,8 @@ export type Moved = { from: MessageRef; to: MessageRef };
 export type ConversationId = string;
 
 /** Folders are recognized by role, never by name. */
-export type FolderRole = 'inbox' | 'sent' | 'drafts' | 'archive' | 'trash' | 'junk';
+export const FOLDER_ROLES = ['inbox', 'sent', 'drafts', 'archive', 'trash', 'junk'] as const;
+export type FolderRole = (typeof FOLDER_ROLES)[number];
 
 export type Flags = { seen: boolean; flagged: boolean; draft: boolean };
 
