@@ -1162,6 +1162,68 @@ test('the reader says where its conversation sits, and steps to the ones either 
   expect(problems).toEqual([]);
 }, 30_000);
 
+test('code a deploy has replaced since the page loaded comes with a reload, at most once a minute, and never an error page', async () => {
+  const { page } = await open(SIZES.desktop);
+  const missed = await deployReplaced(page);
+  const inbox = page.getByRole('region', { name: 'Inbox', exact: true });
+
+  const reloaded = page.waitForEvent('load');
+  await missed.sheet();
+  await reloaded;
+  await inbox.waitFor();
+  // Its code is missing again, as from a deploy that lacks it, and the page stays as it was.
+  await missed.sheet();
+  await page.waitForTimeout(1_000);
+  expect(missed.reloads()).toBe(1);
+  expect(await inbox.isVisible()).toBe(true);
+  expect(await page.getByRole('dialog').count()).toBe(0);
+}, 30_000);
+
+test('a reload for code a deploy has replaced waits until what was written is saved', async () => {
+  const { page } = await open(SIZES.desktop);
+  const missed = await deployReplaced(page);
+  await openConversation(page, 0);
+  await page.keyboard.press('r');
+  const reply = page.locator('section[aria-label="Reply"]');
+  await reply.getByRole('textbox', { name: 'Reply' }).click();
+  const save = await hold(page, 'saveDraft');
+  await page.keyboard.type('Back after the reload.');
+  // Closing the reply saves what was written, which the network holds.
+  await page.keyboard.press('Escape');
+  await reply.waitFor({ state: 'detached' });
+  await save.requested;
+
+  await missed.sheet();
+  await page.waitForTimeout(1_000);
+  expect(missed.reloads()).toBe(0);
+  const reloaded = page.waitForEvent('load');
+  const answered = page.waitForResponse(
+    (response) => !!response.request().postData()?.includes('saveDraft'),
+  );
+  await save.release();
+  expect((await answered).ok()).toBe(true);
+  await reloaded;
+}, 30_000);
+
+/**
+ * A deploy since the page loaded has replaced the shortcut sheet's code, which the page loads when
+ * the sheet first shows. `sheet` asks for it, and `reloads` counts the page's reloads since.
+ */
+async function deployReplaced(page: Page) {
+  let reloads = 0;
+  page.on('load', () => reloads++);
+  const code = /\/assets\/ShortcutSheet-[\w-]+\.js$/;
+  await page.route(code, (route) => route.fulfill({ status: 404 }));
+  return {
+    reloads: () => reloads,
+    async sheet() {
+      const missed = page.waitForResponse((response) => code.test(response.url()));
+      await page.keyboard.press('?');
+      await missed;
+    },
+  };
+}
+
 /** The colors the shell's theme-color metas give the browser's chrome, light scheme first. */
 function chromeColors(page: Page): Promise<string[]> {
   return page.evaluate(() =>

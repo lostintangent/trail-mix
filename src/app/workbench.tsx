@@ -171,14 +171,11 @@ function Opening() {
 }
 
 /** Whether code `load` brings in has arrived, once it is wanted. */
-function useLoaded(load: () => Promise<unknown>, isWanted: boolean) {
+function useLoaded(load: () => Promise<boolean>, isWanted: boolean) {
   const [state, setState] = useState<'loading' | 'loaded' | 'failed'>('loading');
   useEffect(() => {
     if (!isWanted) return;
-    load().then(
-      () => setState('loaded'),
-      () => setState('failed'),
-    );
+    void load().then((isLoaded) => setState(isLoaded ? 'loaded' : 'failed'));
   }, [load, isWanted]);
   return state;
 }

@@ -4,6 +4,7 @@ import type { LastSave } from '../../mailroom/client/index.ts';
 import { closesAfterPress, closesAt, type Followed } from '../core/standing.ts';
 import { listeners } from '../../../shared/listeners.ts';
 import { reasonOf } from '../../../shared/reasons.ts';
+import { reloadHold } from '../../../shared/reload.ts';
 
 /**
  * A press of Send. The composer has closed, and the message goes to the Mailroom in one request,
@@ -165,11 +166,15 @@ function change(id: string, handOff: HandOff) {
 
 /**
  * While a press is on its way to the Mailroom, closing the page would lose it, so the browser asks
- * first. Only then, since a page that listens for unloading can't be kept for going back to.
+ * first, and the page reloads for missing code only after. Only then, since a page that listens for
+ * unloading can't be kept for going back to.
  */
 function holdPage(isHeld: boolean) {
+  holdReload(isHeld);
   if (isHeld) window.addEventListener('beforeunload', ask);
   else window.removeEventListener('beforeunload', ask);
 }
+
+const holdReload = reloadHold();
 
 const ask = (event: BeforeUnloadEvent) => event.preventDefault();

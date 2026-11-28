@@ -1,4 +1,3 @@
-import { lazy } from 'react';
 import { preloadable } from '../../../shared/preloadable.ts';
 import { preloadSendCommands } from './useSendCommands.ts';
 
@@ -6,9 +5,9 @@ import { preloadSendCommands } from './useSendCommands.ts';
  * The Outbox's views load apart from the first screen, which never needs them: the list when the
  * Outbox opens, and Send when a composer does.
  */
-export const OutboxList = lazy(async () => ({
-  default: (await import('./OutboxList.tsx')).OutboxList,
-}));
+export const { Component: OutboxList } = preloadable(
+  async () => (await import('./OutboxList.tsx')).OutboxList,
+);
 
 /**
  * Send's buttons, and the commands they draw, load ahead with the composer. Until both are in, Send

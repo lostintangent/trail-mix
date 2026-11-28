@@ -1,7 +1,8 @@
 import type { ToastDismissFn, ToastViewportProps } from '@astryxdesign/core/Toast';
 import type { LucideIcon } from 'lucide-react';
-import { lazy, memo, Suspense, useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { memo, Suspense, useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { listeners } from './listeners.ts';
+import { preloadable } from './preloadable.ts';
 import { whenIdle } from './whenIdle.ts';
 
 /**
@@ -37,7 +38,7 @@ const wanting = listeners();
 let resolveShow: (show: ShowToast) => void;
 const shown = new Promise<ShowToast>((resolve) => (resolveShow = resolve));
 
-const Host = lazy(() => import('./toast-host.tsx'));
+const { Component: Host } = preloadable(async () => (await import('./toast-host.tsx')).default);
 
 /** Shows a toast once toasts have loaded, and says how to dismiss it. */
 export async function toast(toast: Toast): Promise<ToastDismissFn> {

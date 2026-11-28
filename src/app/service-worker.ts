@@ -75,17 +75,23 @@ worker.addEventListener('notificationclick', (event) => clickNotification(worker
 
 worker.addEventListener('fetch', (event) => {
   const answer = answerFor(event.request, worker.location.origin, KEPT);
-  if (answer === 'kept') {
-    // A kept file is this build's whatever the request sent, such as an Origin the host varies by.
-    event.respondWith(
-      caches
-        .match(event.request, { ignoreVary: true })
-        .then((kept) => kept ?? fetch(event.request)),
-    );
-  } else if (answer === 'shell') {
-    event.respondWith(loadPage(event));
-  }
+  if (answer === 'kept') event.respondWith(keptFile(event.request));
+  else if (answer === 'shell') event.respondWith(loadPage(event));
 });
+
+/**
+ * A built file as this build keeps it, or else as the build before kept it, for a page still
+ * running that build, or else the network's. A kept file is the build's whatever the request sent,
+ * such as an Origin the host varies by.
+ */
+async function keptFile(request: Request): Promise<Response> {
+  const options = { ignoreVary: true };
+  return (
+    (await (await caches.open(CACHE)).match(request, options)) ??
+    (await caches.match(request, options)) ??
+    fetch(request)
+  );
+}
 
 /**
  * A page from the network, whose shell is kept when it is this build's. Only when the network

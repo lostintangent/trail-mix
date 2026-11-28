@@ -18,6 +18,10 @@ describe('what the worker answers', () => {
     expect(ask('/icons/icon-192.png', { mode: 'no-cors' })).toBe('kept');
   });
 
+  test('a built file of the build before, which a page still running it loads, comes from what it keeps', () => {
+    expect(ask('/assets/main-old999.js')).toBe('kept');
+  });
+
   test('queries, commands, the socket, message parts, images and anything unknown go to the network', () => {
     for (const path of [
       '/_serverFn/abc?payload=%7B%7D',
@@ -25,7 +29,6 @@ describe('what the worker answers', () => {
       '/messages/personal/INBOX/1/2',
       '/images?url=https%3A%2F%2Fexample.org%2Fa.png',
       '/health',
-      '/assets/main-old999.js',
     ]) {
       expect({ path, answer: ask(path) }).toEqual({ path, answer: 'network' });
     }

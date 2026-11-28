@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { Undo2 } from 'lucide-react';
 import { listeners } from '../../../shared/listeners.ts';
+import { reloadHold } from '../../../shared/reload.ts';
 import { toast } from '../../../shared/toasts.tsx';
 import { previewFrom, sameRef, type MessageRef } from '../../mail/core/index.ts';
 import { bodyQuery, mailroom, untilAnswered, type LastSave } from '../../mailroom/client/index.ts';
@@ -98,6 +99,7 @@ export function startDrafting(
   let showing: OnDraft | undefined;
   const { subscribe, tell } = listeners();
   const saves = listeners();
+  const holdReload = reloadHold();
   let isOwed = false;
   let owedSince = 0;
   let isDiscarded = false;
@@ -121,6 +123,8 @@ export function startDrafting(
   };
   const become = (next: SaveState) => {
     state = next;
+    // A reload would lose what's written until a save of it answers.
+    holdReload(!isDiscarded && (isOwed || state === 'saving' || state === 'failed'));
     tell();
   };
 
@@ -305,6 +309,7 @@ export function startDrafting(
     },
     discard: async () => {
       isDiscarded = true;
+      holdReload(false);
       clearTimeout(timer);
       const pressed = draft;
       if (pressed) showing?.(undefined, pressed);

@@ -1,4 +1,3 @@
-import { lazy } from 'react';
 import { preloadable } from '../../../shared/preloadable.ts';
 
 /**
@@ -10,14 +9,14 @@ export const { Component: FirstRun, preload: preloadFirstRun } = preloadable(
   async () => (await import('./FirstRun.tsx')).FirstRun,
 );
 
-export const AccountPage = lazy(async () => ({
-  default: (await import('./AccountPage.tsx')).AccountPage,
-}));
+export const { Component: AccountPage } = preloadable(
+  async () => (await import('./AccountPage.tsx')).AccountPage,
+);
 
-export const RemoveQuestion = lazy(async () => ({
-  default: (await import('./RemoveQuestion.tsx')).RemoveQuestion,
-}));
+export const { Component: RemoveQuestion } = preloadable(
+  async () => (await import('./RemoveQuestion.tsx')).RemoveQuestion,
+);
 
-export const EraseQuestion = lazy(async () => ({
-  default: (await import('./EraseQuestion.tsx')).EraseQuestion,
-}));
+export const { Component: EraseQuestion } = preloadable(
+  async () => (await import('./EraseQuestion.tsx')).EraseQuestion,
+);

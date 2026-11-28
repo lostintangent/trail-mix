@@ -396,6 +396,23 @@ test('what a device kept of another Mailroom never shows, and goes', async () =>
   }
 }, 60_000);
 
+test('a page still running the build before a deploy loads that build’s code from what the worker kept', async () => {
+  const { page } = await installed();
+  // The worker keeps the build before beside its own, and the network no longer has its code.
+  const loaded = await page.evaluate(async () => {
+    const path = '/assets/before-Dq3x9.js';
+    const before = await caches.open('trail-mix-before');
+    await before.put(
+      path,
+      new Response('export default "the build before"', {
+        headers: { 'Content-Type': 'text/javascript' },
+      }),
+    );
+    return ((await import(path)) as { default: string }).default;
+  });
+  expect(loaded).toBe('the build before');
+});
+
 /** A page of Trail Mix run as an installed app, once its worker has kept the build. */
 async function installed(options: BrowserContextOptions = SIZES.desktop) {
   const context = await app.context(options);

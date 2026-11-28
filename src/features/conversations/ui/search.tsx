@@ -162,7 +162,7 @@ export function SearchField({ isCompact = false }: { isCompact?: boolean }) {
             onChange={(event) => onSearch(event.target.value)}
             onFocus={() => {
               void loadScope().catch(() => {});
-              void preloadCommandMatches().catch(() => {});
+              void preloadCommandMatches();
             }}
             enterKeyHint="search"
             autoComplete="off"

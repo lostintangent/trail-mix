@@ -11,7 +11,8 @@ type Asked = { method: string; mode: string; url: string };
 /**
  * - `shell`: a page load, answered by the network, and by the build's kept shell only when the
  *   network can't be reached. A redirect, such as Access's sign-in, passes through untouched.
- * - `kept`: one of the build's own files, answered from what the worker keeps.
+ * - `kept`: one of the build's own files, or a built file of the build before, which a page still
+ *   running that build may yet load, answered from what the worker keeps.
  * - `network`: left alone.
  */
 type Answer = 'shell' | 'kept' | 'network';
@@ -24,7 +25,7 @@ export function answerFor(
   const { origin: asked, pathname } = new URL(url);
   if (method !== 'GET' || asked !== origin) return 'network';
   if (mode === 'navigate') return 'shell';
-  return kept.has(pathname) ? 'kept' : 'network';
+  return kept.has(pathname) || pathname.startsWith('/assets/') ? 'kept' : 'network';
 }
 
 /**
