@@ -33,7 +33,7 @@ import { Fields } from './Fields.tsx';
 import { Attachments, FilePicker } from './Files.tsx';
 import { Forwarding } from './Forwarding.tsx';
 import { Formatting, LinkField, type LinkRange } from './Formatting.tsx';
-import { ComposerSkeleton, Over, sheetStyles } from './sheet.tsx';
+import { ComposerSkeleton, isDocked, Over, sheetStyles } from './sheet.tsx';
 import { startDrafting, type Drafting, type OnDraft, type SaveState } from './drafting.ts';
 import { useAutosave } from './useAutosave.ts';
 import { useVisibleBand } from './useVisibleBand.ts';
@@ -137,6 +137,7 @@ export function Composer({ compose, ...props }: ComposerProps) {
       draft={compose.as === 'draft' ? refOf(compose.draft) : undefined}
       resumed={compose.as === 'resumed' ? compose.drafting : undefined}
       recipients={recipients}
+      isDocked={isDocked(compose)}
       {...props}
     />
   );
@@ -169,6 +170,7 @@ function Writer({
   draft,
   resumed,
   recipients,
+  isDocked,
   accounts,
   onDraft,
   onSend,
@@ -185,6 +187,8 @@ function Writer({
   resumed: Drafting | undefined;
   /** Whom a reply goes to once the parent's body says, which waits on the member's own choice. */
   recipients: Pick<Writing, 'to' | 'cc'> | undefined;
+  /** Whether it lies under its conversation, as the workbench placed it, or fills the reader. */
+  isDocked: boolean;
 } & Omit<ComposerProps, 'compose'>) {
   const queryClient = useQueryClient();
   const [drafting] = useState(
@@ -221,10 +225,9 @@ function Writer({
   const [linking, setLinking] = useState<LinkRange>();
   const band = useVisibleBand(isSheet);
 
-  // One that answers or forwards no message in the index stands alone, filling the reader with its
-  // Subject, though a draft that answers mail the index doesn't hold is a reply all the same. A
-  // forward names its own Subject wherever it lies.
-  const isNew = !start.inReplyTo && !start.forwards;
+  // One filling the reader is a whole message, with its Subject, and one docked under its
+  // conversation belongs to it, with a Subject only to forward. A draft that answers mail the index
+  // doesn't hold is a reply all the same.
   const isReply = start.inReplyTo !== undefined || start.answers !== undefined;
   const { forwarding } = writing;
   const title = isReply ? 'Reply' : forwarding ? 'Forward' : 'New message';
@@ -248,7 +251,7 @@ function Writer({
       {...(isSheet ? { role: 'dialog', 'aria-modal': true } : {})}
       {...stylex.props(
         sheetStyles.sheet,
-        isNew && sheetStyles.full,
+        !isDocked && sheetStyles.full,
         isSheet && sheetStyles.risen,
         isSheet && styles.band(band.top, band.bottom),
       )}
@@ -270,7 +273,7 @@ function Writer({
           fields={message.fields}
           refusal={refusal}
           problem={refusal && message.problem}
-          subject={isNew || forwarding ? writing.subject : undefined}
+          subject={!isDocked || forwarding ? writing.subject : undefined}
           isToFocused={start.to.length === 0}
           isSheet={isSheet}
           onAccount={message.sendFrom}

@@ -131,6 +131,41 @@ test('a reply is saved as it is written, opens again with its words and files, a
   await expect(page.evaluate(() => 'isBack' in window)).resolves.toBe(false);
 }, 60_000);
 
+test('a draft under its conversation has no Subject, though the message it answers has left it', async () => {
+  const page = await app.open(SIZE);
+  // Each body names a parent no conversation holds, as a draft's does once the index no longer has
+  // the message it answers.
+  await page.route('**/_serverFn/**', async (route) => {
+    const asked = decodeURIComponent(route.request().url());
+    if (route.request().method() !== 'GET' || !asked.includes('{"t":1,"s":"body"}')) {
+      return route.fallback();
+    }
+    const response = await route.fetch();
+    const body = (await response.text()).replace(
+      /\{"t":1,"s":"In-Reply-To"\},\{"t":1,"s":"[^"]*"\}/,
+      '{"t":1,"s":"In-Reply-To"},{"t":1,"s":"gone@example.com"}',
+    );
+    await route.fulfill({ response, body });
+  });
+  await page.getByRole('option').filter({ hasText: 'Workers migration plan' }).first().click();
+  await replyButton(page).click();
+  const composer = composerNamed(page, 'Reply');
+  await composer.getByRole('textbox', { name: 'Reply' }).waitFor();
+  await page.keyboard.type('Answering what has gone.');
+  await saved(page).waitFor({ timeout: 10_000 });
+  await leave(page, composer);
+
+  await reader(page)
+    .getByRole('button', { name: /^Draft/ })
+    .click({ timeout: 10_000 });
+  await expect(
+    composer.getByRole('textbox', { name: 'Reply' }).textContent({ timeout: 10_000 }),
+  ).resolves.toBe('Answering what has gone.');
+  expect(await composer.getByRole('textbox', { name: 'Subject' }).count()).toBe(0);
+  await composer.getByRole('button', { name: 'Discard draft' }).click();
+  await page.getByRole('region', { name: 'Notifications' }).getByText('Draft discarded').waitFor();
+}, 60_000);
+
 test('a forward carries the original and its files under the note, opens again with only the note, and folds once sent', async () => {
   const page = await app.open(SIZE);
   await page.getByRole('option').filter({ hasText: 'Trip photos' }).first().click();

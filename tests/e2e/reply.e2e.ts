@@ -475,6 +475,35 @@ for (const [size, options] of Object.entries(SIZES)) {
       await line.waitFor({ state: 'detached' });
     }, 60_000);
 
+    it('a reply brought back by Undo once another conversation is open fills the reader, with its Subject', async () => {
+      const page = await inbox('light');
+      await open(page);
+      const text = 'Back on a page of its own.';
+      await sendReply(page, text);
+      await page
+        .getByRole('option')
+        .filter({ hasNotText: 'Workers migration plan' })
+        .first()
+        .click();
+      await page
+        .locator('.astryx-toast')
+        .filter({ hasText: /^Sending to \w+ in \d+s/ })
+        .getByRole('button', { name: 'Undo', exact: true })
+        .click({ timeout: 3_000 });
+      const reply = composer(page);
+      const editor = reply.getByRole('textbox', { name: 'Reply' });
+      await editor.waitFor({ timeout: 5_000 });
+      expect(await editor.innerText()).toBe(text);
+      await expect(reply.getByRole('textbox', { name: 'Subject' }).inputValue()).resolves.toBe(
+        'Re: Workers migration plan',
+      );
+      // Its sheet reaches the reader's foot, rather than lying short under nothing.
+      const [sheet, pane] = await Promise.all([reply.boundingBox(), reader(page).boundingBox()]);
+      expect(sheet!.y + sheet!.height).toBeGreaterThan(pane!.y + pane!.height - 40);
+      await reply.getByRole('button', { name: 'Discard draft' }).click();
+      await reply.waitFor({ state: 'detached' });
+    }, 60_000);
+
     test('a reply the server refuses says why on its line, with the way to the Outbox', async () => {
       const page = await inbox(size === 'desktop' ? 'light' : 'dark');
       await open(page);
