@@ -1,5 +1,6 @@
 import { FORWARD_CLASS, FORWARDED_HEADER } from '../../composer/index.ts';
 import {
+  headerIn,
   listed,
   messageIdOf,
   sameRef,
@@ -73,8 +74,7 @@ export function foldsForward(
   account: Pick<Account, 'address'>,
 ): boolean {
   if (!listed(message.from.email, [account.address])) return false;
-  const wanted = FORWARDED_HEADER.toLowerCase();
-  const original = messageIdOf(body.headers.find(([name]) => name.toLowerCase() === wanted)?.[1]);
+  const original = messageIdOf(headerIn(body.headers, FORWARDED_HEADER));
   return (
     original !== '' &&
     conversation.some((each) => each.messageId === original && !sameRef(each, message))

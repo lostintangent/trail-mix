@@ -228,6 +228,12 @@ export type Body = {
   unsubscribe?: string;
 };
 
+/** A header's value by its name, in any case, from a message's headers as received. */
+export function headerIn(headers: readonly [string, string][], name: string): string | undefined {
+  const wanted = name.toLowerCase();
+  return headers.find(([key]) => key.toLowerCase() === wanted)?.[1];
+}
+
 /**
  * What a list shows: one folder, a unified view across every account, or a search. A folder or the
  * unified Inbox may show only its unread conversations, those with unread mail in it, as its count

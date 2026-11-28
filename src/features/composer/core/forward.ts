@@ -1,5 +1,6 @@
 import {
   decodedEntities,
+  headerIn,
   type Address,
   type Body,
   type Envelope,
@@ -236,11 +237,6 @@ function markerAt(text: string): number {
 /** Text with each line ended by `\n` alone. */
 function lined(text: string): string {
   return text.replace(/\r\n?/g, '\n');
-}
-
-function headerIn(headers: readonly [string, string][], name: string): string | undefined {
-  const wanted = name.toLowerCase();
-  return headers.find(([key]) => key.toLowerCase() === wanted)?.[1];
 }
 
 /** Each image once, as a message carries one part for each Content-ID. */

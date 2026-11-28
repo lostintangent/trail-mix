@@ -1,5 +1,6 @@
 import {
   addressesIn,
+  headerIn,
   refOf,
   type Account,
   type AccountId,
@@ -123,7 +124,7 @@ export function recipientsOf(
   account: Account,
   all: boolean,
 ): Pick<Writing, 'to' | 'cc'> {
-  const replyTo = header(body, 'Reply-To');
+  const replyTo = body && headerIn(body.headers, 'Reply-To');
   return replyRecipients(
     { ...parent, ...(replyTo ? { replyTo: addressesIn(replyTo) } : {}) },
     [account.address],
@@ -138,11 +139,11 @@ export function recipientsOf(
  * forwards when the conversation has it.
  */
 export function reopened(draft: Message, body: Body, conversation: readonly Message[]): Writing {
-  const parentId = header(body, 'In-Reply-To')?.trim();
+  const parentId = headerIn(body.headers, 'In-Reply-To')?.trim();
   const parent = parentId
     ? conversation.find((message) => message.messageId === parentId && !message.flags.draft)
     : undefined;
-  const bcc = header(body, 'Bcc');
+  const bcc = headerIn(body.headers, 'Bcc');
   const forwarded = forwardedIn(body);
   // What a forward carries may hold a signature of its own, so it comes off first.
   const { markdown, signature } = signed(forwarded ? noteOf(body.text ?? '') : (body.text ?? ''));
@@ -234,9 +235,4 @@ export function addressText(addresses: readonly Address[]): string {
       return `${quoted} <${email}>`;
     })
     .join(', ');
-}
-
-function header(body: Body | undefined, name: string): string | undefined {
-  const wanted = name.toLowerCase();
-  return body?.headers.find(([key]) => key.toLowerCase() === wanted)?.[1];
 }
