@@ -11,7 +11,7 @@ import {
   recover,
   refused,
   started,
-  type Pending,
+  type PendingSignIn,
 } from './sign-in.ts';
 
 const NOW = Date.parse('2026-11-10T20:00:00Z');
@@ -93,11 +93,11 @@ test('one being checked when the Mailroom restarted stops, since its tokens went
 
 test('the next wake is the soonest waiting poll, or expiry when that comes first', () => {
   const soon = start();
-  const later: Pending = {
+  const later: PendingSignIn = {
     ...started('other@outlook.com', { account: 'a1' }, code, NOW),
     pollAt: NOW + 20_000,
   };
-  const expiring: Pending = { ...start(), expiresAt: NOW + 2000 };
+  const expiring: PendingSignIn = { ...start(), expiresAt: NOW + 2000 };
   const checking = polled(start(), { granted: TOKENS }, NOW);
   expect(nextWake([later, soon, checking])).toBe(NOW + 5000);
   expect(nextWake([later, expiring])).toBe(NOW + 2000);

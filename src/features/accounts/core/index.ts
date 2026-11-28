@@ -11,5 +11,5 @@ export {
   refused,
   started,
   type NewAccount,
-  type Pending,
+  type PendingSignIn,
 } from './sign-in.ts';

@@ -88,17 +88,17 @@ export function signingIn(ports: {
   };
 
   /** The preset a sign-in is for: the new account's, or that of the account signing in again. */
-  const presetOf = (pending: signing.Pending): PresetName | undefined =>
+  const presetOf = (pending: signing.PendingSignIn): PresetName | undefined =>
     'account' in pending.to ? book.get(pending.to.account)?.account.preset : pending.to.preset;
 
   /** Stores where a sign-in moved on to, and tells devices when they'd see a change. */
-  const movedOn = (pending: signing.Pending, seen = true) => {
+  const movedOn = (pending: signing.PendingSignIn, seen = true) => {
     underWay.update(pending);
     if (seen) hint({ changed: 'accounts' });
   };
 
   /** How a new account is reached: its preset's hosts, or a test's stand-ins for them. */
-  const connectionFor = (pending: signing.Pending) => {
+  const connectionFor = (pending: signing.PendingSignIn) => {
     const { preset } = pending.to as signing.NewAccount;
     const { imap, smtp } = presetNamed(preset);
     return connectionOf({ address: pending.address, preset, imap, smtp });
@@ -109,7 +109,7 @@ export function signingIn(ports: {
    * password is checked, then adds the account or reconnects the one signing in again. If either
    * host refuses, the tokens go and only the reason stays.
    */
-  const finish = async (pending: signing.Pending, granted: Tokens, signIn: DeviceSignIn) => {
+  const finish = async (pending: signing.PendingSignIn, granted: Tokens, signIn: DeviceSignIn) => {
     const stop = (reason: string) => movedOn(signing.refused(pending, reason, Date.now()));
     const { address } = pending;
     const held = 'account' in pending.to ? book.get(pending.to.account) : undefined;
@@ -146,7 +146,7 @@ export function signingIn(ports: {
     await ports.check(id);
   };
 
-  const pollOne = async (pending: signing.Pending) => {
+  const pollOne = async (pending: signing.PendingSignIn) => {
     const found = vendor(presetOf(pending));
     const sealed = underWay.sealed(pending.address);
     if (!found || !sealed) {
@@ -208,7 +208,7 @@ export function signingIn(ports: {
       if (ports.isDemo) throw new Error(signing.DEMO_SAID);
       let address: string;
       let preset: PresetName | undefined;
-      let pendingTo: signing.Pending['to'];
+      let pendingTo: signing.PendingSignIn['to'];
       if (typeof to === 'string') {
         const held = book.get(to)?.account;
         if (!held) throw new Error('There is no such account.');
@@ -298,7 +298,7 @@ async function ask(request: VendorRequest): Promise<VendorAnswer> {
 }
 
 /** A sign-in as a browser sees it, without what only the Mailroom needs. */
-function signInOf(pending: signing.Pending): SignIn {
+function signInOf(pending: signing.PendingSignIn): SignIn {
   const seen = {
     address: pending.address,
     ...('account' in pending.to ? { account: pending.to.account } : {}),
@@ -337,13 +337,13 @@ function signInBook(sql: Sql) {
   const rows = () =>
     sql
       .all<{ pending: string }>(`SELECT pending FROM sign_ins`)
-      .map((row) => JSON.parse(row.pending) as signing.Pending);
+      .map((row) => JSON.parse(row.pending) as signing.PendingSignIn);
   const remove = (address: string) =>
     sql.run(`DELETE FROM sign_ins WHERE address = ?`, keyOf(address));
 
   return {
     /** Every sign-in still kept, and none of the rest, which go now. */
-    all(now: number): signing.Pending[] {
+    all(now: number): signing.PendingSignIn[] {
       const held = rows();
       for (const gone of held.filter((pending) => !signing.kept(pending, now)))
         remove(gone.address);
@@ -351,7 +351,7 @@ function signInBook(sql: Sql) {
     },
 
     /** A new sign-in for its address, replacing any before it, with its sealed device code. */
-    start(pending: signing.Pending, sealed: Uint8Array) {
+    start(pending: signing.PendingSignIn, sealed: Uint8Array) {
       sql.run(
         `INSERT INTO sign_ins (address, pending, sealed) VALUES (?, ?, ?)
          ON CONFLICT (address) DO UPDATE SET pending = excluded.pending, sealed = excluded.sealed`,
@@ -365,7 +365,7 @@ function signInBook(sql: Sql) {
      * A sign-in as it moved on. Only a waiting one keeps its device code. A sign-in started for the
      * same address meanwhile has replaced it, and stays as it is.
      */
-    update(pending: signing.Pending) {
+    update(pending: signing.PendingSignIn) {
       sql.run(
         `UPDATE sign_ins SET pending = ?, sealed = CASE WHEN ? THEN sealed END
          WHERE address = ? AND json_extract(pending, '$.code') = ?`,
@@ -385,7 +385,7 @@ function signInBook(sql: Sql) {
     },
 
     /** A sign-in that finished, so the account it was for says the rest, unless it was replaced. */
-    finish(pending: signing.Pending) {
+    finish(pending: signing.PendingSignIn) {
       sql.run(
         `DELETE FROM sign_ins WHERE address = ? AND json_extract(pending, '$.code') = ?`,
         keyOf(pending.address),

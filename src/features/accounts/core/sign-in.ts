@@ -20,7 +20,7 @@ import { EXPIRED, type DeviceCode, type Polled } from '../../providers/imap/core
  * records `due` says to, stores what `polled` returns, and sets its alarm for `nextWake`. Records
  * `kept` says no to are deleted as they're read.
  */
-export type Pending = {
+export type PendingSignIn = {
   /** One sign-in per address. Starting another replaces it. */
   address: string;
   /** The account to add, or the one signing in again. */
@@ -43,10 +43,10 @@ export const RESTARTED_SIGN_IN = 'Trail Mix restarted before the sign-in finishe
 /** A sign-in that has its code, waiting for the member, with its first poll an interval away. */
 export function started(
   address: string,
-  to: Pending['to'],
+  to: PendingSignIn['to'],
   code: Omit<DeviceCode, 'deviceCode'>,
   now: number,
-): Pending {
+): PendingSignIn {
   const { code: typed, link, expiresAt, interval } = code;
   return {
     address,
@@ -64,14 +64,14 @@ export function started(
  * What a waiting sign-in needs now: a poll once its interval has passed, or to stop once its code
  * has expired, which the vendor would only say on the next poll.
  */
-export function due(pending: Pending, now: number): 'poll' | 'expire' | undefined {
+export function due(pending: PendingSignIn, now: number): 'poll' | 'expire' | undefined {
   if (pending.state !== 'waiting') return undefined;
   if (now >= pending.expiresAt) return 'expire';
   return now >= pending.pollAt ? 'poll' : undefined;
 }
 
 /** A sign-in after a poll. Approved, it's checked next, with the tokens the poll gave. */
-export function polled(pending: Pending, result: Polled, now: number): Pending {
+export function polled(pending: PendingSignIn, result: Polled, now: number): PendingSignIn {
   if ('pending' in result)
     return { ...pending, interval: result.pending, pollAt: now + result.pending };
   if ('granted' in result) return { ...common(pending), state: 'checking' };
@@ -79,29 +79,29 @@ export function polled(pending: Pending, result: Polled, now: number): Pending {
 }
 
 /** A sign-in that stopped, and why. */
-export function refused(pending: Pending, reason: string, now: number): Pending {
+export function refused(pending: PendingSignIn, reason: string, now: number): PendingSignIn {
   return { ...common(pending), state: 'refused', reason, stoppedAt: now };
 }
 
 /** A sign-in whose code has expired. */
-export const expired = (pending: Pending, now: number) => refused(pending, EXPIRED, now);
+export const expired = (pending: PendingSignIn, now: number) => refused(pending, EXPIRED, now);
 
 /**
  * A sign-in as a new instance finds it. One that was being checked was cut short: its tokens were
  * only in memory, and the code that gave them is spent, so it stops.
  */
-export function recover(pending: Pending, now: number): Pending {
+export function recover(pending: PendingSignIn, now: number): PendingSignIn {
   return pending.state === 'checking' ? refused(pending, RESTARTED_SIGN_IN, now) : pending;
 }
 
 /** Whether a sign-in is still kept: until it finishes, or a while after it stops. */
-export function kept(pending: Pending, now: number): boolean {
+export function kept(pending: PendingSignIn, now: number): boolean {
   if (pending.state !== 'refused') return true;
   return now < Math.max(pending.expiresAt, pending.stoppedAt + KEEP_REASON_MS);
 }
 
 /** When the next waiting sign-in needs a wake: its next poll, or its expiry if that comes first. */
-export function nextWake(pendings: readonly Pending[]): number | undefined {
+export function nextWake(pendings: readonly PendingSignIn[]): number | undefined {
   const times = pendings.flatMap((pending) =>
     pending.state === 'waiting' ? [Math.min(pending.pollAt, pending.expiresAt)] : [],
   );
@@ -109,7 +109,7 @@ export function nextWake(pendings: readonly Pending[]): number | undefined {
 }
 
 /** A sign-in without what its state alone carries. */
-function common(pending: Pending) {
+function common(pending: PendingSignIn) {
   const { address, to, code, link, expiresAt, interval, pollAt } = pending;
   return { address, to, code, link, expiresAt, interval, pollAt };
 }
