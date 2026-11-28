@@ -43,7 +43,7 @@ const RUN_ENDED = { passed: CircleCheck, failed: CircleX, cancelled: CircleSlash
  * ink on a plate, the rest in quieter ink in a ring. Ink alone ranks them, never the accent or the
  * highlighter, which mean other things.
  */
-export function Chip({ fact, icon }: { fact: Fact; icon?: LucideIcon }) {
+export function FactChip({ fact, icon }: { fact: Fact; icon?: LucideIcon }) {
   return (
     <span {...stylex.props(styles.chip, fact.asks && styles.asks)}>
       {icon && <Icon icon={icon} size="xsm" xstyle={styles.icon} />}
@@ -74,7 +74,7 @@ export function BundleChips({ chips, threads }: { chips: readonly BundleChip[]; 
   return (
     <span ref={line} {...stylex.props(styles.chips)}>
       {chips.map((chip, at) => (
-        <Chip key={at} fact={chipFactOf(chip)} icon={kindIconOf(chip)} />
+        <FactChip key={at} fact={chipFactOf(chip)} icon={kindIconOf(chip)} />
       ))}
       <span {...stylex.props(styles.chip)} />
     </span>

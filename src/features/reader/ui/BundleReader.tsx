@@ -14,7 +14,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { pendingStyles } from '../../../app/theme/Pending.tsx';
 import { focusRing, media, tm } from '../../../app/theme/tokens.stylex.ts';
 import {
-  Chip,
+  FactChip,
   factsOf,
   formatListDate,
   kindIconOf,
@@ -199,7 +199,8 @@ function ThreadSheet({
         </time>
       </div>
       <div {...stylex.props(issueStyles.under, issueStyles.facts, styles.facts)}>
-        {github && factsOf(github, isUnread).map((fact) => <Chip key={fact.label} fact={fact} />)}
+        {github &&
+          factsOf(github, isUnread).map((fact) => <FactChip key={fact.label} fact={fact} />)}
         <span {...stylex.props(sheetStyles.quiet, styles.count)}>{counted(count, 'message')}</span>
       </div>
       <p {...stylex.props(issueStyles.under, issueStyles.act, styles.act)}>

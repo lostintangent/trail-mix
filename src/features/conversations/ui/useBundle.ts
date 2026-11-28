@@ -37,7 +37,7 @@ export type InBundle = {
  * What a bundle holds, as the reader shows it. Its threads are a list a page at a time, as a view's
  * are: as long as the bundle from its first page, with the pages the reader shows fetched.
  */
-export function useBundle(id: BundleId | undefined): InBundle {
+function useBundle(id: BundleId | undefined): InBundle {
   const enabled = id !== undefined;
   const { first, rows, isFetching, show } = usePages(id ?? NONE, {
     pageAt: (at) => bundleQuery(id ?? NONE, at),

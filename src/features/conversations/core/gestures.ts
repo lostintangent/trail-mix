@@ -4,7 +4,7 @@
  * them, leftward more than up or down, it swipes the row. Any other way, it scrolls the list, or
  * goes right, which a row doesn't answer.
  */
-export type Drift = 'holding' | 'swiping' | 'elsewhere';
+type Drift = 'holding' | 'swiping' | 'elsewhere';
 
 /** How far a finger may drift from where it touched a row while it still holds it. */
 const SLOP = 10;

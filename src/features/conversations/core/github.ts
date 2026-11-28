@@ -47,7 +47,7 @@ export const endedAs = (kind: GitHubKind, outcome: NonNullable<GitHubThread['out
   `${kind === 'run' ? 'Run' : 'Checks'} ${outcome}`;
 
 /** What each kind of thread is called. */
-export const KINDS: Record<GitHubKind, string> = {
+const KINDS: Record<GitHubKind, string> = {
   pull: 'Pull request',
   issue: 'Issue',
   discussion: 'Discussion',
