@@ -17,8 +17,8 @@ import type { BodyCache } from './bodies.ts';
 import type { EnvelopeIndex } from './envelope-index.ts';
 import * as input from './input.ts';
 import type { OutboxQueue } from './outbox.ts';
-import { replacedDrafts } from './replaced.ts';
 import { report } from './report.ts';
+import { BY_REF, keyOf, noteIn } from './rows.ts';
 import type { Sql } from './schema.ts';
 import type { SyncQueue } from './sync.ts';
 
@@ -294,4 +294,32 @@ function answeredBy({
   return parent === undefined
     ? undefined
     : { messageId: parent, references: references.slice(0, -1) };
+}
+
+/**
+ * The drafts newer versions replaced, which their servers owe a discard. A save answers once its
+ * server holds the new version and notes the old one here as it does, so a restart leaves the old
+ * one owed rather than forgotten, and the next wake discards it before its sync. Until then the
+ * server holds both versions, never neither.
+ */
+function replacedDrafts(sql: Sql) {
+  return {
+    owe: (draft: MessageRef) => noteIn(sql, 'replaced_drafts', draft),
+
+    /** Every draft owed a discard, the longest owed first. */
+    owed(): MessageRef[] {
+      return sql.all<MessageRef>(
+        `SELECT account, path, uid_validity AS uidValidity, uid FROM replaced_drafts ORDER BY rowid`,
+      );
+    },
+
+    discarded(draft: MessageRef) {
+      sql.run(`DELETE FROM replaced_drafts WHERE ${BY_REF}`, ...keyOf(draft));
+    },
+
+    /** Forgets an account's, as removing the account does. */
+    forget(account: AccountId) {
+      sql.run(`DELETE FROM replaced_drafts WHERE account = ?`, account);
+    },
+  };
 }
