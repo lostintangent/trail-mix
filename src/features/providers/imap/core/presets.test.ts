@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { authServersFor, PRESETS, withStandIn } from './presets.ts';
+import { PRESETS, vendorAt, withStandIn } from './presets.ts';
 
 const outlook = PRESETS.outlook;
 const imap = { host: 'localhost', port: 4993, secure: true };
@@ -57,38 +57,55 @@ describe('a test’s stand-in for a vendor', () => {
   });
 });
 
-describe('the servers an account trusts to sign Authentication-Results', () => {
-  test('are its own Zoho data center’s, by the domain of its host, set up with a preset or not', () => {
+describe('what an account takes from the vendor of its IMAP host', () => {
+  const none = { authServers: [], filesSent: false };
+
+  test('is its own Zoho data center’s names, and Zoho’s copy in Sent, set up as Zoho or not', () => {
     for (const host of ['imappro.zoho.com', 'imap.zoho.com', 'IMAP.Zoho.com.']) {
-      expect(authServersFor(host)).toEqual(['mx.zohomail.com']);
+      expect(vendorAt(host)).toEqual({ authServers: ['mx.zohomail.com'], filesSent: true });
     }
-    expect(authServersFor('imappro.zoho.eu')).toEqual(['mx.zohomail.eu', 'mx.zoho.eu']);
-    expect(authServersFor('imap.zoho.com.au')).not.toContain('mx.zohomail.com');
+    expect(vendorAt('imappro.zoho.eu')).toEqual({
+      authServers: ['mx.zohomail.eu', 'mx.zoho.eu'],
+      filesSent: true,
+    });
+    expect(vendorAt('imap.zoho.com.au').authServers).not.toContain('mx.zohomail.com');
   });
 
-  test('are none for a server no preset names, or one that writes them unnamed', () => {
+  test('is Outlook’s copy in Sent with no names, since Microsoft’s servers sign unnamed', () => {
+    for (const host of [PRESETS.outlook.imap.host, 'imap-mail.outlook.com']) {
+      expect(vendorAt(host)).toEqual({ authServers: [], filesSent: true });
+    }
+  });
+
+  test('is nothing for a server no preset names, whatever the account was set up with', () => {
     for (const host of [
-      PRESETS.outlook.imap.host,
       'mail.example.org',
       'imap.notzoho.com',
       'zoho.com.example.org',
+      'notoffice365.com',
       'localhost',
     ]) {
-      expect(authServersFor(host)).toEqual([]);
+      expect(vendorAt(host)).toEqual(none);
     }
   });
 
-  test('come from a test’s stand-in only for a host on this machine', () => {
+  test('comes from a test’s stand-in only for a host on this machine', () => {
     const standIn = JSON.stringify({
-      localhost: ['mx.trailmix.test'],
-      '127.0.0.1': 'mx.trailmix.test',
-      'imap.example.org': ['mx.evil.test'],
+      localhost: { authServers: ['mx.trailmix.test'], filesSent: true },
+      '127.0.0.1': { authServers: 'mx.trailmix.test', filesSent: 'yes' },
+      'imap.example.org': { authServers: ['mx.evil.test'], filesSent: true },
     });
-    expect(authServersFor('localhost', standIn)).toEqual(['mx.trailmix.test']);
-    expect(authServersFor('127.0.0.1', standIn)).toEqual([]);
-    expect(authServersFor('::1', standIn)).toEqual([]);
-    expect(authServersFor('imap.example.org', standIn)).toEqual([]);
-    expect(authServersFor('imappro.zoho.com', standIn)).toEqual(['mx.zohomail.com']);
-    expect(authServersFor('localhost', 'not json')).toEqual([]);
+    expect(vendorAt('localhost', standIn)).toEqual({
+      authServers: ['mx.trailmix.test'],
+      filesSent: true,
+    });
+    expect(vendorAt('127.0.0.1', standIn)).toEqual(none);
+    expect(vendorAt('::1', standIn)).toEqual(none);
+    expect(vendorAt('imap.example.org', standIn)).toEqual(none);
+    expect(vendorAt('imappro.zoho.com', standIn)).toEqual({
+      authServers: ['mx.zohomail.com'],
+      filesSent: true,
+    });
+    expect(vendorAt('localhost', 'not json')).toEqual(none);
   });
 });

@@ -43,10 +43,11 @@ declare namespace Cloudflare {
      */
     OUTLOOK_STAND_IN?: string;
     /**
-     * A test's names for the servers on this machine that sign Authentication-Results, as JSON from
-     * host to names. Honored for hosts on this machine alone.
+     * A test's stand-in for what a preset says of its hosts, as JSON from a host on this machine to
+     * the names that sign Authentication-Results there and whether it files its own copy in Sent.
+     * Honored for hosts on this machine alone.
      */
-    AUTH_SERVERS_STAND_IN?: string;
+    HOSTS_STAND_IN?: string;
     /**
      * A test's stand-in for where avatars are looked up, as one origin: DNS over HTTPS at
      * `/dns-query`, answering as Cloudflare's does, Gravatar at `/gravatar/` and each domain's site

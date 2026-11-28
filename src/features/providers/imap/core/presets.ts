@@ -19,9 +19,10 @@ export type Preset = {
    */
   filesSent: boolean;
   /**
-   * The names the vendor's receiving servers sign Authentication-Results with, at the top of each
-   * message they deliver, by the domain of the hosts an account reaches. None for a vendor whose
-   * servers write it without a name, whose senders then never count as verified.
+   * The domains of the vendor's hosts, which an account on them is known to be the vendor's by,
+   * each with the names its receiving servers sign Authentication-Results with at the top of each
+   * message they deliver. None for a vendor whose servers write it without a name, whose senders
+   * then never count as verified.
    */
   authServers: Readonly<Record<string, readonly string[]>>;
 };
@@ -68,32 +69,42 @@ export const PRESETS = {
     filesSent: true,
     // Microsoft's servers write Authentication-Results without a name of their own, so a sender
     // could write one that reads the same. Until a real message shows a safe reading, none.
-    authServers: {},
+    authServers: { 'office365.com': [], 'outlook.com': [] },
   },
 } as const satisfies Record<string, Preset>;
 
 export type PresetName = keyof typeof PRESETS;
 
 /**
- * The names an account's receiving servers sign Authentication-Results with, from the preset whose
- * hosts share the domain of the account's IMAP host, whether or not the account was set up with
- * that preset. A test's stand-in names its servers on this machine as JSON, such as
- * `{"localhost":["mx.trailmix.test"]}`, and is honored for hosts on this machine alone.
+ * What an account takes from the preset whose hosts share the domain of its IMAP host, whether or
+ * not it was set up with that preset: the names its receiving servers sign Authentication-Results
+ * with, and whether the host files its own copy in Sent. A host no preset names takes neither. A
+ * test's stand-in describes its hosts on this machine as JSON, such as
+ * `{"localhost":{"authServers":["mx.trailmix.test"],"filesSent":true}}`, and is honored for hosts
+ * on this machine alone.
  */
-export function authServersFor(host: string, standIn?: string): readonly string[] {
+export function vendorAt(
+  host: string,
+  standIn?: string,
+): { authServers: readonly string[]; filesSent: boolean } {
   const name = host.toLowerCase().replace(/\.$/, '');
   if (isLoopback(name)) {
-    const names = standInOf(standIn)[name];
-    return Array.isArray(names)
-      ? names.filter((each): each is string => typeof each === 'string')
-      : [];
+    const { authServers, filesSent } = (standInOf(standIn)[name] ?? {}) as Record<string, unknown>;
+    return {
+      authServers: Array.isArray(authServers)
+        ? authServers.filter((each): each is string => typeof each === 'string')
+        : [],
+      filesSent: filesSent === true,
+    };
   }
   for (const preset of Object.values(PRESETS) as Preset[]) {
-    for (const [domain, names] of Object.entries(preset.authServers)) {
-      if (name === domain || name.endsWith(`.${domain}`)) return names;
+    for (const [domain, authServers] of Object.entries(preset.authServers)) {
+      if (name === domain || name.endsWith(`.${domain}`)) {
+        return { authServers, filesSent: preset.filesSent };
+      }
     }
   }
-  return [];
+  return { authServers: [], filesSent: false };
 }
 
 /**

@@ -1,7 +1,7 @@
 // What the browser may use of the IMAP provider: the vendors' presets, with no mail library behind them.
 export {
   PRESETS,
-  authServersFor,
+  vendorAt,
   withStandIn,
   type Endpoint,
   type Preset,

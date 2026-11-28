@@ -132,7 +132,7 @@ export class Mailroom extends DurableObject implements Contract {
     book: this.book,
     credentials: this.credentials,
     demo: this.demo,
-    authServersStandIn: this.env.AUTH_SERVERS_STAND_IN,
+    hostsStandIn: this.env.HOSTS_STAND_IN,
     accessToken: (account) => this.signingIn.accessToken(account),
     imapCode: () => this.imapCode(),
     reached: (provider) => this.reached(provider),

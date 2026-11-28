@@ -9,7 +9,6 @@ const imap = {
   imap: { host: 'imap.example.com', port: 993, secure: true },
   smtp: { host: 'smtp.example.com', port: 465, secure: true },
   user: 'me@example.com',
-  filesSent: false,
 } satisfies Connection;
 const named = (id: string) => ({
   id,
@@ -95,22 +94,6 @@ test('a demo account from before From names writes as its demo person, and IMAP 
   ]);
 });
 
-test('an account on Zoho’s hosts from before Zoho was known to file in Sent waits for its copy', () => {
-  // Version 9 learned that Zoho files its own copy, so this Mailroom stops at the version before it.
-  const sql = testSql(8);
-  const book = accountBook(sql);
-  const on = (host: string) => ({ ...imap, imap: { ...imap.imap, host } });
-  const hosts = ['imappro.zoho.com', 'imap.zoho.eu', 'imap.zohocloud.ca', 'imap.example.com'];
-  for (const host of hosts) book.add(named(host), on(host), sealed);
-  upgrade(sql);
-  expect(book.connections().map(({ connection }) => connection)).toEqual([
-    { ...on('imappro.zoho.com'), filesSent: true },
-    { ...on('imap.zoho.eu'), filesSent: true },
-    { ...on('imap.zohocloud.ca'), filesSent: true },
-    on('imap.example.com'),
-  ]);
-});
-
 test('an account from before light paper shows every sender darkened, and keeps what it allowed', () => {
   const sql = testSql(13);
   const book = accountBook(sql);
@@ -128,13 +111,9 @@ test('an account from before light paper shows every sender darkened, and keeps 
   ).toEqual([[['news@example.com'], []]]);
 });
 
-test('an account is reached through the hosts it was given, or else its preset’s, with the preset’s quirks', () => {
+test('an account is reached through the hosts it was given, or else its preset’s', () => {
   const { imap: hosts, smtp, user: address } = imap;
-  expect(connectionOf({ address, preset: 'zoho', imap: hosts, smtp })).toEqual({
-    ...imap,
-    filesSent: PRESETS.zoho.filesSent,
-  });
-  expect(connectionOf({ address, preset: 'outlook', imap: hosts, smtp }).filesSent).toBe(true);
+  expect(connectionOf({ address, preset: 'zoho', imap: hosts, smtp })).toEqual(imap);
   expect(connectionOf({ address, preset: 'zoho' })).toMatchObject({
     imap: PRESETS.zoho.imap,
     smtp: PRESETS.zoho.smtp,

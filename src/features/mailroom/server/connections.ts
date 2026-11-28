@@ -2,7 +2,6 @@ import type { AccountId } from '../../mail/core/index.ts';
 import {
   DEMO_SIGNERS,
   PRESETS,
-  authServersFor,
   demoServer,
   type DemoServer,
   type DeviceSignIn,
@@ -12,6 +11,7 @@ import {
   type Preset,
   type PresetName,
   type imap,
+  vendorAt,
 } from '../../providers/index.ts';
 import type { AccountBook, Connection, DemoSettings } from './accounts.ts';
 import type { Credentials } from './credentials.ts';
@@ -39,8 +39,8 @@ export function connections(ports: {
   book: AccountBook;
   credentials: Credentials;
   demo: DemoSettings | undefined;
-  /** A test's names for the servers on this machine that sign Authentication-Results. */
-  authServersStandIn: string | undefined;
+  /** A test's stand-in for what a preset says of its hosts, for hosts on this machine. */
+  hostsStandIn: string | undefined;
   /** An access token for an account that signs in at its vendor. */
   accessToken: (account: AccountId) => Promise<string>;
   imapCode: () => Promise<ImapCode>;
@@ -57,13 +57,28 @@ export function connections(ports: {
     const connection = book.get(account)?.connection;
     if (!connection) return [];
     if (connection.provider === 'demo') return DEMO_SIGNERS;
-    return authServersFor(connection.imap.host, ports.authServersStandIn);
+    return vendorAt(connection.imap.host, ports.hostsStandIn).authServers;
   };
+
+  /**
+   * What the IMAP provider is given for an account: its hosts and secret, with the signing names and
+   * quirks of the vendor whose hosts they are, whatever the account was set up with.
+   */
+  const imapAccount = (
+    account: AccountId,
+    { imap, smtp, user }: ImapConnection,
+    secret: Secret,
+  ): ImapAccount => ({
+    account,
+    imap,
+    smtp,
+    auth: { user, ...secret },
+    ...vendorAt(imap.host, ports.hostsStandIn),
+  });
 
   const imapOver = async (account: AccountId, connection: ImapConnection, secret: Secret) => {
     const { code, network } = await ports.imapCode();
-    const authServers = signersOf(account);
-    return code.imapProvider({ ...imapAccount(account, connection, secret), authServers }, network);
+    return code.imapProvider(imapAccount(account, connection, secret), network);
   };
 
   const make = async (account: AccountId): Promise<MailProvider> => {
@@ -134,12 +149,4 @@ export function connections(ports: {
 export function deviceOf(preset: PresetName | undefined): DeviceSignIn | undefined {
   const held: Preset | undefined = preset && PRESETS[preset];
   return held?.device;
-}
-
-function imapAccount(
-  account: AccountId,
-  { imap, smtp, user, filesSent }: ImapConnection,
-  secret: Secret,
-): ImapAccount {
-  return { account, imap, smtp, auth: { user, ...secret }, filesSent };
 }

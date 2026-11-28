@@ -55,7 +55,7 @@ beforeAll(async () => {
   });
   here = `https://127.0.0.1:${senders.port}`;
   worker = await mailrooms({
-    AUTH_SERVERS_STAND_IN: JSON.stringify({ localhost: [SIGNER] }),
+    HOSTS_STAND_IN: JSON.stringify({ localhost: { authServers: [SIGNER] } }),
     UNSUBSCRIBE_STAND_IN: here,
   });
   await deliver(

@@ -23,12 +23,12 @@ export type AccountBook = ReturnType<typeof accountBook>;
 
 /** How the Mailroom reaches an account's host. A secret is sealed separately. */
 export type Connection =
-  | { provider: 'imap'; imap: Endpoint; smtp: Endpoint; user: string; filesSent: boolean }
+  | { provider: 'imap'; imap: Endpoint; smtp: Endpoint; user: string }
   | { provider: 'demo'; kind: DemoKind };
 
 /**
  * How an account that signs in with a password is reached: through the endpoints it was given, or
- * else its preset's. Quirks always come from the preset.
+ * else its preset's. Its signing names and quirks come from its IMAP host when it connects.
  */
 export function connectionOf(setup: {
   address: string;
@@ -40,13 +40,7 @@ export function connectionOf(setup: {
   const imap = setup.imap ?? preset?.imap;
   const smtp = setup.smtp ?? preset?.smtp;
   if (!imap || !smtp) throw new TypeError('Without a preset, both hosts are needed.');
-  return {
-    provider: 'imap',
-    imap,
-    smtp,
-    user: setup.address,
-    filesSent: preset?.filesSent ?? false,
-  };
+  return { provider: 'imap', imap, smtp, user: setup.address };
 }
 
 /** Stamps go to accounts in this order, each to the first account without one in use. */

@@ -138,7 +138,7 @@ beforeAll(async () => {
     ...dmarc('guarded.test', 'none'),
   };
   worker = await mailrooms({
-    AUTH_SERVERS_STAND_IN: JSON.stringify({ localhost: [SIGNER] }),
+    HOSTS_STAND_IN: JSON.stringify({ localhost: { authServers: [SIGNER] } }),
     AVATARS_STAND_IN: here,
   });
   await deliver(

@@ -1745,8 +1745,12 @@ describe('The Outbox, on Zoho, which files its own copy in Sent when it likes', 
   beforeAll(async () => {
     await start('zoho');
     await Promise.all([empty(alice.email), empty(bob.email)]);
-    worker = await mailrooms();
-    account = await dee.call<Account>('addAccount', { ...setup, preset: 'zoho' });
+    // `localhost` stands in for Zoho's hosts, which file their own copy. Dee adds her account as
+    // Other, so it's the host that has the Outbox wait for Zoho's copy, not the form.
+    worker = await mailrooms({
+      HOSTS_STAND_IN: JSON.stringify({ localhost: { filesSent: true } }),
+    });
+    account = await dee.call<Account>('addAccount', setup);
     await dee.ready();
   }, 120_000);
 
@@ -1816,6 +1820,21 @@ describe('The Outbox, on Zoho, which files its own copy in Sent when it likes', 
     await gone();
     expect(await whereIs('Interrupted')).toEqual({ delivered: 1, sent: 1, drafts: 0 });
   }, 90_000);
+
+  test('an account set up as Zoho on hosts no preset names files its own copy at once', async () => {
+    const gil = member('gil', () => worker);
+    const there = await gil.call<Account>('addAccount', {
+      ...setupOf(alice, 'Elsewhere', '127.0.0.1'),
+      preset: 'zoho',
+    });
+    await gil.ready();
+    const elsewhere = sendingAs(gil, () => there);
+    fileSentCopies(alice.email, 'never');
+    await gil.send(await elsewhere.drafted('Elsewhere'), undefined, WINDOW_AGO);
+    // Waiting for a copy from the host, as for Zoho, would hold it well past this.
+    await gil.until(async () => (await elsewhere.outbox()).length === 0, 20_000);
+    expect(await whereIs('Elsewhere')).toEqual({ delivered: 1, sent: 1, drafts: 0 });
+  }, 60_000);
 });
 
 /** Sending as a member with Alice's account: drafts to Bob, the Outbox, and where a subject is. */

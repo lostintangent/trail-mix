@@ -25,6 +25,7 @@ import {
   codeRequest,
   pollRequest,
   polled,
+  vendorAt,
   withStandIn,
   type DeviceSignIn,
   type Preset,
@@ -108,13 +109,15 @@ if (import.meta.main) {
     secret = await readSecret(`Password for ${user}: `);
   }
 
+  const imap = imapHost ? { ...preset.imap, host: imapHost } : preset.imap;
   const request: CheckRequest = {
     user,
     secret,
     oauth: Boolean(preset.device),
-    imap: imapHost ? { ...preset.imap, host: imapHost } : preset.imap,
+    imap,
     smtp: smtpHost ? { ...preset.smtp, host: smtpHost } : preset.smtp,
-    filesSent: preset.filesSent,
+    // As the Mailroom has it, from the vendor whose hosts the IMAP host is among.
+    filesSent: vendorAt(imap.host).filesSent,
     watchSeconds: Math.round(Number(values['watch-minutes']) * 60),
   };
   process.exitCode = await runInWorkerd(request, test);

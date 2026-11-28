@@ -21,7 +21,7 @@ export type { ImapAccount, ImapPart, Network } from './imap/provider.ts';
 export const imap = () => import('./imap/provider.ts');
 export {
   PRESETS,
-  authServersFor,
+  vendorAt,
   codeFrom,
   codeRequest,
   isFresh,

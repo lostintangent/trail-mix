@@ -40,7 +40,7 @@ describe('the check command', () => {
 
   test('passes every check after signing in with a device code, as Outlook does', async () => {
     const { bob } = users;
-    // As Outlook does, the host files its own copy in Sent, which the check waits for.
+    // As Outlook does, the host files its own copy in Sent, which the check finds there.
     fileSentCopies(bob.email, 'at-once');
     const run = check('--preset', 'test-outlook', '--user', bob.email);
     // Play the person: read the code from the prompt and sign in with it.
