@@ -14,12 +14,12 @@ import { rowOf } from './treeKeys.ts';
 export function ActionsMenu({
   label,
   actions,
-  asked = 0,
+  asked,
 }: {
   label: string;
   actions: () => readonly Command[];
-  /** How many times the row's line has asked for it, which opens it each time it's closed. */
-  asked?: number;
+  /** How many times its `…` or its line has asked for it, which opens it each time it's closed. */
+  asked: number;
 }) {
   const [isOpen, setOpen] = useState(false);
   const isShown = useRef(false);

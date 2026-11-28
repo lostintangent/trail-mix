@@ -9,7 +9,7 @@ import {
 } from '@astryxdesign/core/theme/tokens.stylex';
 import * as stylex from '@stylexjs/stylex';
 import { ChevronRight, type LucideIcon } from 'lucide-react';
-import { memo, Suspense, useReducer, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { memo, Suspense, useReducer, type ReactNode, type SyntheticEvent } from 'react';
 import { Pending, TextSkeleton } from '../../../app/theme/Pending.tsx';
 import { StampDot } from '../../../app/theme/StampDot.tsx';
 import { media, tm } from '../../../app/theme/tokens.stylex.ts';
@@ -214,7 +214,7 @@ function Line({
       {fold}
       {menu && (
         <span {...stylex.props(styles.menu)}>
-          <RowMenu {...menu} asked={asked} />
+          <RowMenu {...menu} asked={asked} onAsk={ask} />
         </span>
       )}
     </div>
@@ -235,23 +235,24 @@ function RowMenu({
   label,
   actions,
   asked,
+  onAsk,
 }: {
   label: string;
   actions: () => readonly Command[];
-  /** How many times its line has asked for it. */
+  /** How many times it's been asked for, by its `…` or its line. */
   asked: number;
+  onAsk: () => void;
 }) {
-  const [isWanted, setWanted] = useState(false);
   const button = (
     <MoreButton
       label={label}
-      aria-expanded={isWanted}
+      aria-expanded={asked > 0}
       onPointerEnter={() => void preloadActionsMenu()}
       onFocus={() => void preloadActionsMenu()}
-      onClick={() => setWanted(true)}
+      onClick={onAsk}
     />
   );
-  if (!isWanted && asked === 0) return button;
+  if (asked === 0) return button;
   return (
     <Suspense fallback={button}>
       <ActionsMenu label={label} actions={actions} asked={asked} />
