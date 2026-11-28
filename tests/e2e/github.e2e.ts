@@ -224,3 +224,26 @@ test('on a phone, a bundle a link opened steps back from a thread to itself, and
   await backButton(page).click();
   await listShows(page);
 }, 60_000);
+
+test('on a phone, a thread archived from its bundle gives way to the bundle, whose one Back reaches its list', async () => {
+  const page = await app.open(SIZES.phone);
+  await bundleRow(page, TOY_BOX).click();
+  await shows(page, TOY_BOX);
+  const [title = ''] = (await threadTitles(page).first().textContent())!.split(' #');
+  await threadTitles(page).first().click();
+  await shows(page, title);
+  await page
+    .getByRole('toolbar', { name: 'Conversation' })
+    .locator('visible=true')
+    .getByRole('button', { name: 'Archive' })
+    .click();
+  await shows(page, TOY_BOX);
+  // The thread's entry went back to the bundle's, so no entry shows the bundle twice.
+  await backButton(page).click();
+  await listShows(page);
+  await page.goForward();
+  await page.waitForFunction(() => {
+    const params = new URL(location.href).searchParams;
+    return params.has('bundle') && !params.has('open');
+  });
+}, 60_000);

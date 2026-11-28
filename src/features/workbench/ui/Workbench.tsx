@@ -545,10 +545,10 @@ export function Workbench({
   // The phone's ways between panes, the same functions every render, so the buttons they're on stay
   // drawn as they are while the list and the reader change.
   const showFolders = useCallback(() => setPhonePane('sidebar'), []);
-  // Back from a conversation on a phone is the browser's Back where opening it pushed the address,
-  // and otherwise takes the conversation out of the address.
+  // Back from a conversation on a phone is the browser's Back where opening it pushed the address
+  // over the list, and otherwise takes the conversation out of the address.
   const backToList = useCallback(() => {
-    if (back()) return;
+    if (back({})) return;
     const { bundle, open } = latest.current.place;
     // The list stays at the row it came from, which stays the one keys move from.
     deselect(bundle ?? open);
@@ -569,8 +569,8 @@ export function Workbench({
     [bundleOpen, show, setThreadIn, latest],
   );
   const closeThread = useCallback(() => {
-    if (!back()) setThreadIn(undefined);
-  }, [back, setThreadIn]);
+    if (!back({ bundle: latest.current.place.bundle })) setThreadIn(undefined);
+  }, [back, setThreadIn, latest]);
   // A demo visitor's Mailroom keeps its accounts, erases itself, and says so.
   const isVisitor = useQuery(thisDeviceQuery).data?.visitor === true;
   const accountsCommands = useMemo(

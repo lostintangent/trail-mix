@@ -462,3 +462,22 @@ test('the member’s own choice wins over the view’s newest, however late its 
   });
   await expect(selectedRow(page).getAttribute('aria-posinset')).resolves.toBe('2');
 }, 60_000);
+
+test('on a phone, a conversation archived from the reader gives its entry back to the list it was opened over', async () => {
+  const page = await open(SIZES.phone);
+  await page.getByRole('option').nth(1).click();
+  await subject(page).waitFor();
+  await page
+    .getByRole('toolbar', { name: 'Conversation' })
+    .locator('visible=true')
+    .getByRole('button', { name: 'Archive' })
+    .click();
+  await page.waitForFunction(
+    () =>
+      location.search === '' &&
+      Boolean(document.querySelector('section[aria-label="Reader"]')?.closest('[inert]')),
+  );
+  // The list is this visit's first entry, so the browser's Back leaves Trail Mix at once.
+  await page.goBack();
+  await page.waitForURL('about:blank');
+}, 60_000);
