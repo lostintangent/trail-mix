@@ -29,7 +29,7 @@ import { isTrackingAddress, unseenImages } from './trackers.ts';
  */
 
 /** Where a message's images may load from. */
-export type Images = {
+type Images = {
   /** The URL of the message's own part with this Content-ID, if it has one. */
   part: (contentId: string) => string | undefined;
   /** Where a remote image loads once its sender is allowed: the Worker's proxy. Absent until then. */

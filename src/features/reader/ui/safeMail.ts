@@ -1,22 +1,34 @@
 import { colorVars } from '@astryxdesign/core/theme/tokens.stylex';
 import * as stylex from '@stylexjs/stylex';
-import { refKey, refOf, type Body, type MessageRef } from '../../mail/core/index.ts';
+import {
+  listed,
+  refKey,
+  refOf,
+  type Account,
+  type Body,
+  type Message,
+} from '../../mail/core/index.ts';
 import { imageUrl, partUrl } from '../../mailroom/client/index.ts';
 import { colorReader, type DarkPaper } from '../core/colors.ts';
+import { foldsForward } from '../core/quotes.ts';
 import { sanitizeMail, type SafeMail } from '../core/sanitize.ts';
 
 /**
- * A message's HTML, sanitized once for each choice about its images, and about whether its forward
- * folds, and kept. A body never changes for its message, so a message opened again, or prepared
- * ahead while the browser was idle, shows at once.
+ * A message's HTML as its sheet shows it in `conversation`, sanitized once for each choice about
+ * its images, and about whether its forward folds, and kept. A body never changes for its message,
+ * so a message opened again, or prepared ahead while the browser was idle, shows at once. Its
+ * images show if the account allows its sender, or the member asked to see them `once`.
  */
 export function safeMail(
-  message: MessageRef,
+  message: Message,
   body: Body,
-  imagesAllowed: boolean,
-  forward: boolean,
+  conversation: readonly Message[],
+  account: Account,
+  once = false,
 ): SafeMail | undefined {
   if (body.html === undefined) return undefined;
+  const imagesAllowed = once || listed(message.from.email, account.allowImagesFrom);
+  const forward = foldsForward(message, body, conversation, account);
   const key = `${refKey(message)}\u0000${imagesAllowed}\u0000${forward}`;
   const kept = sanitized.get(key);
   if (kept) return kept;

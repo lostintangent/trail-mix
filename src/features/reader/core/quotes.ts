@@ -37,7 +37,7 @@ export function foldQuote(text: string): FoldedText {
  * How an HTML element marks quoted text: `quote` folds the element itself, and `rest` folds it
  * and everything after it, as Outlook writes a reply above an unindented original.
  */
-export type QuoteMarker = 'quote' | 'rest';
+type QuoteMarker = 'quote' | 'rest';
 
 type ElementTraits = { tag: string; id: string; className: string; type: string };
 

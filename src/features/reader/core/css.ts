@@ -1,4 +1,5 @@
-import { schemeRule, SCHEME_ATTRIBUTE, type Adapted } from './colors.ts';
+import { schemeRule, type Adapted } from './colors.ts';
+import { SCHEME_ATTRIBUTE } from './frame.ts';
 
 /**
  * A message's CSS, made safe to keep: its style sheets' rules, as the browser parsed them, kept

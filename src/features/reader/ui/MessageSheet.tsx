@@ -33,7 +33,7 @@ import {
   mailroom,
   partUrl,
 } from '../../mailroom/client/index.ts';
-import { foldQuote, foldsForward } from '../core/quotes.ts';
+import { foldQuote } from '../core/quotes.ts';
 import { setLightPaper, useDarkTheme } from './lightPaper.ts';
 import { sheetStyles } from './layout.ts';
 import { MessageFrame } from './MessageFrame.tsx';
@@ -57,7 +57,6 @@ export function MessageSheet({ message, conversation, account, actions = [] }: M
   const ref = refOf(message);
   const { data: body, isError, refetch } = useQuery(bodyQuery(ref));
   const [showOnce, setShowOnce] = useState(false);
-  const allowed = showOnce || listed(message.from.email, account.allowImagesFrom);
   const queryClient = useQueryClient();
   // In the dark theme, the member may show someone else's mail on light paper, as designed. The
   // control stands from the first frame, so the header holds still when the body arrives.
@@ -69,11 +68,7 @@ export function MessageSheet({ message, conversation, account, actions = [] }: M
   const reply = actions.find(({ id }) => id === 'message.reply');
   const more = actions.filter((action) => action !== reply && action.isEnabled !== false);
 
-  const forward = body !== undefined && foldsForward(message, body, conversation, account);
-  const mail = useMemo(
-    () => body && safeMail(message, body, allowed, forward),
-    [message, body, allowed, forward],
-  );
+  const mail = body && safeMail(message, body, conversation, account, showOnce);
   const onLightPaper = mail?.paper === 'light' || lightPaper;
   const text = useMemo(
     () => (body && !body.html && body.text !== undefined ? foldQuote(body.text) : undefined),

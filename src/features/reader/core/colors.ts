@@ -7,6 +7,7 @@ import {
   rgbOf,
   type Rgb,
 } from '../../../shared/color.ts';
+import { SCHEME_ATTRIBUTE } from './frame.ts';
 
 /**
  * Mail's own colors on the theme's paper.
@@ -323,9 +324,6 @@ export function schemeRule(rule: CSSMediaRule): string | undefined {
   const scoped = `@scope (:root[${SCHEME_ATTRIBUTE}="${scheme}"]) {\n${inner}\n}`;
   return rest.length ? `@media ${rest.join(' and ')} {\n${scoped}\n}` : scoped;
 }
-
-/** The attribute on a frame's root that names its color scheme, for `schemeRule`. */
-export const SCHEME_ATTRIBUTE = 'data-tm-scheme';
 
 const SCHEME_FEATURE = /^\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)$/i;
 

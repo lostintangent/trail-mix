@@ -1,5 +1,3 @@
-import { SCHEME_ATTRIBUTE } from './colors.ts';
-
 /**
  * The document a message's frame shows: the sanitized markup on the reader's theme, under a
  * content security policy that names exactly the images the sanitizer let through. The frame draws
@@ -65,6 +63,8 @@ function cutOf(html: string): number | undefined {
   return cut > 0 && cut < html.length * 0.75 ? cut : undefined;
 }
 
+/** Names the color scheme on a frame's root, which `schemeRule` scopes a message's own rules by. */
+export const SCHEME_ATTRIBUTE = 'data-tm-scheme';
 /** Marks the quote that ends a message, and its attribution, which fold while quotes are folded. */
 export const FOLD = 'data-tm-quote';
 /** Marks an element whose text takes the light theme's ink in the dark theme, as its frame says. */

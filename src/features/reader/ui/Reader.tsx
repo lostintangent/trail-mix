@@ -11,7 +11,6 @@ import { numberOf } from '../../conversations/index.ts';
 import { folderName } from '../../folders/index.ts';
 import {
   newestShown,
-  listed,
   refKey,
   refOf,
   threadAddressOf,
@@ -32,7 +31,6 @@ import {
   type Leaving,
 } from '../../outbox/index.ts';
 import { folderOf, receivedIn } from '../core/folder.ts';
-import { foldsForward } from '../core/quotes.ts';
 import { REST_MS } from '../core/rest.ts';
 import { bareSubject } from '../core/subject.ts';
 import { threadStyles } from './layout.ts';
@@ -295,19 +293,9 @@ async function prepareConversation(
 ) {
   const messages = await queryClient.ensureQueryData(conversationQuery(id));
   const newest = newestShown(messages);
-  if (!newest) return;
-  const body = await queryClient.ensureQueryData(bodyQuery(refOf(newest)));
   const accounts = queryClient.getQueryData(accountsQuery.queryKey) ?? [];
-  const account = accounts.find(({ id: accountId }) => accountId === newest.account);
-  await idle();
-  // Sanitizing a large body is one long task, so it never starts once the member has moved on.
-  if (isCancelled()) return;
-  safeMail(
-    newest,
-    body,
-    listed(newest.from.email, account?.allowImagesFrom ?? []),
-    account !== undefined && foldsForward(newest, body, messages, account),
-  );
+  const account = accounts.find(({ id: accountId }) => accountId === newest?.account);
+  if (newest && account) await prepare(queryClient, newest, messages, account, isCancelled);
 }
 
 /**
@@ -323,18 +311,7 @@ function useFetchAhead(account: Account, conversation: readonly Message[]) {
   return (message: Message) => {
     const ask = () => {
       clearTimeout(resting.current);
-      void queryClient
-        .fetchQuery(bodyQuery(refOf(message)))
-        .then(async (body) => {
-          await idle();
-          safeMail(
-            message,
-            body,
-            listed(message.from.email, account.allowImagesFrom),
-            foldsForward(message, body, conversation, account),
-          );
-        })
-        .catch(() => {});
+      void prepare(queryClient, message, conversation, account).catch(() => {});
     };
     return {
       onPointerEnter: () => {
@@ -345,6 +322,20 @@ function useFetchAhead(account: Account, conversation: readonly Message[]) {
       onFocus: ask,
     };
   };
+}
+
+/** A message's body, fetched and sanitized while the browser is idle, as its sheet shows it. */
+async function prepare(
+  queryClient: QueryClient,
+  message: Message,
+  conversation: readonly Message[],
+  account: Account,
+  isCancelled = () => false,
+) {
+  const body = await queryClient.ensureQueryData(bodyQuery(refOf(message)));
+  await idle();
+  // Sanitizing a large body is one long task, so it never starts once the member has moved on.
+  if (!isCancelled()) safeMail(message, body, conversation, account);
 }
 
 /** Resolves when the browser has nothing more pressing to do. Safari has no idle callback. */
