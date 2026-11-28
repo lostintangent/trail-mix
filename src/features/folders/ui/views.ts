@@ -39,8 +39,6 @@ export const UNIFIED_VIEWS = [
   { in: 'outbox', label: 'Outbox', icon: ClockArrowUp },
 ] as const satisfies readonly { in: UnifiedView; label: string; icon: LucideIcon }[];
 
-const unifiedOf = (view: View) => UNIFIED_VIEWS.find((unified) => unified.in === view.in);
-
 /** A folder with a role shows the role's icon, the unified view's where there is one. */
 const ROLE_ICONS: Record<FolderRole, LucideIcon> = {
   inbox: Inbox,
@@ -54,45 +52,35 @@ const ROLE_ICONS: Record<FolderRole, LucideIcon> = {
 /** A folder's icon: its role's, or a folder's. */
 export const folderIcon = ({ role }: Folder): LucideIcon => (role ? ROLE_ICONS[role] : FolderIcon);
 
-/** A view's icon: the unified view's, its folder's, or a search's. */
-export function viewIcon(view: View, folders: readonly Folder[]): LucideIcon {
-  switch (view.in) {
-    case 'folder': {
-      const folder = folderAt(folders, view.folder);
-      return folder ? folderIcon(folder) : FolderIcon;
-    }
-    case 'search':
-      return Search;
-    default:
-      return unifiedOf(view)?.icon ?? Inbox;
-  }
-}
-
 /**
- * A view's title, the unread count its header shows (Inbox's across accounts, or a folder's), and
- * the one account it holds, if it holds only one.
+ * How the head of a view's list shows it: its title and icon, its unread count (Inbox's across
+ * accounts, or a folder's), and the one account it holds, if it holds only one.
  */
 export function describeView(
   view: View,
   accounts: readonly Account[],
   folders: readonly Folder[],
   counts: ViewCounts,
-): { title: string; unread?: number; scope?: Account } {
+): { title: string; icon: LucideIcon; unread?: number; scope?: Account } {
   switch (view.in) {
     case 'folder': {
       const folder = folderAt(folders, view.folder);
       return {
         title: folder ? folderName(folder) : view.folder.path,
+        icon: folder ? folderIcon(folder) : FolderIcon,
         unread: folder?.unread,
         scope: accounts.find(({ id }) => id === view.folder.account),
       };
     }
     case 'search':
-      return { title: 'Search' };
-    default:
+      return { title: 'Search', icon: Search };
+    default: {
+      const unified = UNIFIED_VIEWS.find(({ in: each }) => each === view.in);
       return {
-        title: unifiedOf(view)?.label ?? '',
+        title: unified?.label ?? '',
+        icon: unified?.icon ?? Inbox,
         unread: view.in === 'inbox' ? counts.inbox : undefined,
       };
+    }
   }
 }

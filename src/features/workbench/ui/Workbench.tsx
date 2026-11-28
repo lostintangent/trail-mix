@@ -118,7 +118,6 @@ import {
   FolderMenu,
   useFolderEditing,
   viewCommands,
-  viewIcon,
   type ViewCounts,
 } from '../../folders/index.ts';
 import { useLatest } from '../../../shared/useLatest.ts';
@@ -280,7 +279,7 @@ export function Workbench({
   const isPhone = useMediaQuery(media.phone);
   const sidebarId = useId();
   const listId = useId();
-  const { title, unread, scope } = describeView(view, accounts, folders, counts);
+  const { title, icon, unread, scope } = describeView(view, accounts, folders, counts);
   // An empty list while an account the view holds is on its first sync, or before the page has
   // caught up with its Mailroom, may be mail on its way, which stands as skeleton rows. Search and
   // the Outbox say what they found at once.
@@ -924,7 +923,7 @@ export function Workbench({
             <div inert={isOffscreen('list')} {...stylex.props(styles.pane)}>
               <ListPane
                 id={listId}
-                icon={viewIcon(view, folders)}
+                icon={icon}
                 title={title}
                 unread={unread}
                 reach={reach}
