@@ -52,6 +52,7 @@ export function ConversationList({
   label,
   listKey,
   conversations,
+  places,
   isUpdating,
   stamps,
   selection,
@@ -64,6 +65,8 @@ export function ConversationList({
   listKey: string;
   /** Every row in the list, with those whose page hasn't arrived yet empty. */
   conversations: Listed<ListItem>;
+  /** Each listed row's place in the list, by its id, so finding one never reads the whole list. */
+  places: ReadonlyMap<ConversationId, number>;
   /** Whether newer rows are on their way, as while a search is typed. */
   isUpdating: boolean;
   /** Each account's stamp color, by account id, where the list mixes accounts. Elsewhere none shows. */
@@ -82,10 +85,7 @@ export function ConversationList({
   const { rowHeight, padding } = useMeasures(ruler, scroller);
   // The row the keys move from and the list names as active: the last one picked, or the end of a
   // range that moved last.
-  const selectedIndex = useMemo(() => {
-    const { active } = selection;
-    return active === undefined ? -1 : conversations.findIndex((row) => row?.id === active);
-  }, [conversations, selection]);
+  const selectedIndex = selection.active === undefined ? -1 : (places.get(selection.active) ?? -1);
   const selected = useMemo(() => new Set(selection.ids), [selection.ids]);
   const reportOffset = useRef<(offset: number, isScrolling: boolean) => void>(null);
   const virtualizer = useVirtualizer({
@@ -132,7 +132,7 @@ export function ConversationList({
   useLayoutEffect(() => {
     const was = topRow.current;
     if (was && was.rows !== conversations && was.list === listKey && was.index > 0) {
-      const index = conversations.findIndex((row) => row?.id === was.id);
+      const index = places.get(was.id) ?? -1;
       if (index >= 0 && index !== was.index) {
         scrollTo((scroller.current?.scrollTop ?? 0) + (index - was.index) * rowHeight);
         topRow.current = { ...was, rows: conversations, index };

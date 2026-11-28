@@ -960,6 +960,7 @@ export function Workbench({
                 }
                 rows={{
                   listKey: hashKey([view]),
+                  places,
                   isUpdating: isFetching,
                   marks,
                   stamps: mixesAccounts ? stamps : undefined,
