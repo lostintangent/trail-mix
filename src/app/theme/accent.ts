@@ -68,7 +68,7 @@ export function subscribeToAccent(onChange: () => void): () => void {
 }
 
 /** Puts the rule saved with the accent on the page, or takes it off for the default. */
-export function showAccent(color: string | undefined): void {
+function showAccent(color: string | undefined): void {
   const css = color === undefined ? undefined : savedAccent()?.css;
   let style = document.getElementById(ACCENT_STYLE_ID);
   if (!css) {

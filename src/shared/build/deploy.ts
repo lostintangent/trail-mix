@@ -27,7 +27,7 @@ import { join } from 'node:path';
 type MadeSecret = 'CREDENTIALS_KEY' | 'PUSH_KEY' | 'VISITOR_KEY';
 
 /** A built Worker's configuration, as much of it as a deploy reads. */
-export type Built = {
+type Built = {
   name: string;
   r2_buckets?: { bucket_name: string }[];
   durable_objects?: { bindings?: { class_name: string }[] };
@@ -40,7 +40,7 @@ export function secretsUsedBy(built: Built): MadeSecret[] {
 }
 
 /** What the account holds of the Worker: whether it was ever deployed, and its secrets' names. */
-export type WorkerOnAccount = { deployed: boolean; held: ReadonlySet<string> };
+type WorkerOnAccount = { deployed: boolean; held: ReadonlySet<string> };
 
 /** Runs Wrangler with these arguments, under Node, and says how it went. */
 export type Wrangler = (

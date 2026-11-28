@@ -17,7 +17,10 @@ import { mailIsIn } from '../mailIsIn.ts';
  */
 const BUDGET = { preparedMove: 200, heldKey: 50 };
 
-/** The workbench's bench member and mailbox, so a run of both fills the Mailroom once. */
+/**
+ * The workbench's member and mailbox. Each area fills a preview of its own, so neither measures a
+ * Mailroom the other has changed.
+ */
 const MEMBER = 'bench@trailmix.test';
 const MESSAGES = '50000';
 
