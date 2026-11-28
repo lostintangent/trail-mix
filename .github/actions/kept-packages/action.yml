@@ -49,7 +49,9 @@ runs:
         shopt -s nullglob
         if [ "$IS_KEPT" = true ]; then
           packages=(~/"$KEPT"/*.deb)
-          if [ ${#packages[@]} -gt 0 ]; then sudo dpkg --install "${packages[@]}"; fi
+          # As apt does, so a package that breaks the image's older version of another, such as
+          # libasound2-data, unpacks ahead of that one's upgrade in the same pass.
+          if [ ${#packages[@]} -gt 0 ]; then sudo dpkg --install --auto-deconfigure "${packages[@]}"; fi
         else
           # Only what this install downloads is kept, and none from an earlier one.
           sudo apt-get clean
