@@ -32,6 +32,16 @@ const shows = (page: Page, text: string) =>
 /** The thread sheets the bundle's reader shows, each opened by its title. */
 const threadTitles = (page: Page) => reader(page).locator('article > div > button');
 const undoButton = (page: Page) => page.getByRole('button', { name: 'Undo', exact: true });
+/** A phone's Back from the reader. */
+const backButton = (page: Page) =>
+  page.getByRole('button', { name: 'Back', exact: true }).locator('visible=true');
+/** Waits until a phone shows the unified Inbox's list, with nothing open in its address. */
+const listShows = (page: Page) =>
+  page.waitForFunction(
+    () =>
+      location.search === '' &&
+      Boolean(document.querySelector('section[aria-label="Reader"]')?.closest('[inert]')),
+  );
 /**
  * The thread the address opens, once the selection has rested and written it, other than `before`.
  */
@@ -176,7 +186,7 @@ test('a thread deep in its bundle opens at its place on a reload, and J moves on
   expect(came!.y + came!.height).toBeLessThanOrEqual(sight!.y + sight!.height);
 }, 60_000);
 
-test('on a phone, a bundle opens as a sheet whose island archives it, and a thread steps back to it', async () => {
+test('on a phone, a bundle opens as a sheet whose island archives it, a thread steps back to it, and it steps back to its list', async () => {
   const page = await app.open(SIZES.phone);
   await bundleRow(page, TOY_BOX).click();
   await shows(page, TOY_BOX);
@@ -189,4 +199,28 @@ test('on a phone, a bundle opens as a sheet whose island archives it, and a thre
   await shows(page, title);
   await page.getByRole('button', { name: 'Back to toy-box' }).click();
   await shows(page, TOY_BOX);
+  await backButton(page).click();
+  await listShows(page);
+  // Each step back was the browser's Back, so Forward opens the bundle again.
+  await page.goForward();
+  await page.waitForFunction(() => {
+    const params = new URL(location.href).searchParams;
+    return params.has('bundle') && !params.has('open');
+  });
+}, 60_000);
+
+test('on a phone, a bundle a link opened steps back from a thread to itself, and from itself to its list', async () => {
+  const first = await app.open(SIZES.phone);
+  await bundleRow(first, TOY_BOX).click();
+  await first.waitForFunction(() => new URL(location.href).searchParams.has('bundle'));
+  const page = await app.open(SIZES.phone, { path: first.url() });
+  await shows(page, TOY_BOX);
+  const [title = ''] = (await threadTitles(page).first().textContent())!.split(' #');
+  await threadTitles(page).first().click();
+  await shows(page, title);
+  await page.getByRole('button', { name: 'Back to toy-box' }).click();
+  await shows(page, TOY_BOX);
+  // Nothing before the bundle was this visit's, so Back stays in Trail Mix.
+  await backButton(page).click();
+  await listShows(page);
 }, 60_000);

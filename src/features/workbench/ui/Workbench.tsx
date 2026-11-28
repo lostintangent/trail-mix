@@ -285,9 +285,10 @@ export function Workbench({
     view.in !== 'search' &&
     view.in !== 'outbox' &&
     (!isCaughtUp || (scope ? [scope] : accounts).some(({ status }) => status === 'syncing'));
-  const { move, onViewChange, chooseView, written, pushed, isArrived } = useSelectedPlace({
+  const { show, back, onViewChange, chooseView, isArrived } = useSelectedPlace({
     place,
     onPlaceChange,
+    onBack,
     bundle: bundleOpen,
     open: opened,
     isMany,
@@ -547,19 +548,13 @@ export function Workbench({
   // Back from a conversation on a phone is the browser's Back where opening it pushed the address,
   // and otherwise takes the conversation out of the address.
   const backToList = useCallback(() => {
-    const { view, bundle, open } = latest.current.place;
-    const at = open ?? bundle;
-    if (at !== undefined && pushed.current === at) {
-      pushed.current = undefined;
-      onBack();
-      return;
-    }
-    written.current = undefined;
+    if (back()) return;
+    const { bundle, open } = latest.current.place;
     // The list stays at the row it came from, which stays the one keys move from.
     deselect(bundle ?? open);
     setPhonePane('list');
-    if (at !== undefined) move({ view }, 'replace');
-  }, [onBack, move, pushed, written, deselect, latest]);
+    if ((open ?? bundle) !== undefined) show({}, 'replace');
+  }, [back, show, deselect, latest]);
   // A thread opens in its bundle's place in the reader. On a phone that pushes the address, so Back
   // returns to the bundle, and a step to the next thread takes the place of the one open. Otherwise
   // the selection writes it, as a conversation's does.
@@ -568,23 +563,14 @@ export function Workbench({
       if (bundleOpen === undefined) return;
       setThreadIn({ bundle: bundleOpen, open: id });
       if (!latest.current.isPhone) return;
-      const { view, open } = latest.current.place;
-      written.current = id;
-      if (open === undefined || pushed.current === open) pushed.current = id;
-      move({ view, bundle: bundleOpen, open: id }, open === undefined ? 'push' : 'replace');
+      const isOpen = latest.current.place.open !== undefined;
+      show({ bundle: bundleOpen, open: id }, isOpen ? 'replace' : 'open');
     },
-    [bundleOpen, move, pushed, written, setThreadIn, latest],
+    [bundleOpen, show, setThreadIn, latest],
   );
   const closeThread = useCallback(() => {
-    const { bundle, open } = latest.current.place;
-    if (open !== undefined && pushed.current === open) {
-      // The bundle was pushed too when the list opened it, so Back from it returns to the list.
-      pushed.current = bundle;
-      onBack();
-      return;
-    }
-    setThreadIn(undefined);
-  }, [onBack, pushed, setThreadIn, latest]);
+    if (!back()) setThreadIn(undefined);
+  }, [back, setThreadIn]);
   // A demo visitor's Mailroom keeps its accounts, erases itself, and says so.
   const isVisitor = useQuery(thisDeviceQuery).data?.visitor === true;
   const accountsCommands = useMemo(
@@ -629,14 +615,12 @@ export function Workbench({
       if (by !== 'only') return;
       setPhonePane('reader');
       openedByMember(id);
-      const { view, bundle, open } = latest.current.place;
+      const { bundle, open } = latest.current.place;
       if (latest.current.isPhone && (bundle ?? open) !== id) {
-        written.current = id;
-        pushed.current = id;
-        move(bundlePartsOf(id) ? { view, bundle: id } : { view, open: id }, 'push');
+        show(bundlePartsOf(id) ? { bundle: id } : { open: id }, 'open');
       }
     },
-    [move, pushed, written, openedByMember, setThreadIn, selectBy, cancelOpening, latest],
+    [show, openedByMember, setThreadIn, selectBy, cancelOpening, latest],
   );
   // A finger tapping a row's avatar starts picking with it, or adds it or lets it go while picking.
   const pickRow = useCallback(

@@ -11,10 +11,15 @@ import { useLatest } from '../../../shared/useLatest.ts';
  * outside, as a load, a link, Back and Forward bring one, and the workbench follows it, until the
  * member moves on. A place whose conversation has gone opens its view with nothing selected, or its
  * bundle with no thread.
+ *
+ * A phone pushes what it opens, so Back returns to what it was opened over. The workbench keeps a
+ * stack of what it pushed, whose top is the entry shown, and its own Back is the browser's only
+ * from an entry on it, so it never leaves Trail Mix from a place a link or a reload opened.
  */
 export function useSelectedPlace({
   place,
   onPlaceChange,
+  onBack,
   bundle,
   open,
   isMany,
@@ -23,6 +28,8 @@ export function useSelectedPlace({
 }: {
   place: Place;
   onPlaceChange: (place: Place, history: 'push' | 'replace') => void;
+  /** The browser's Back. */
+  onBack: () => void;
   /** The bundle selected, if one is. */
   bundle: BundleId | undefined;
   /** The one conversation open, selected or a thread of the bundle selected, if one is. */
@@ -37,18 +44,28 @@ export function useSelectedPlace({
   const { view } = place;
   // The place this workbench last moved to, so one it didn't is known to have arrived.
   const moved = useRef(place);
-  // What the selection last wrote, and what was last pushed, so the selection doesn't write back
-  // a place it already holds.
+  // What the selection last wrote, so it doesn't write back a place it already holds.
   const written = useRef(place.open ?? place.bundle);
-  const pushed = useRef<ConversationId>(undefined);
+  // What each entry this workbench pushed to open something has open, the last the entry shown.
+  // Only its own Back keeps it, since a move through the browser's history may leave any of it.
+  const pushed = useRef<(ConversationId | undefined)[]>([]);
+  const isGoingBack = useRef(false);
   // The place that came from outside, until the member moves on. The conversation it opens is
   // looked up, since it may have gone since the address was written.
   const [arrived, setArrived] = useState<Place | undefined>(place);
-  const latest = useLatest({ view, bundle, open, arrive, close });
+  const latest = useLatest({ place, bundle, open, arrive, close });
+  // Moves the place, pushing an entry or replacing the one shown. An entry pushed to open something
+  // goes on the stack, and one pushed for a view starts it over, since Back from it returns to
+  // another view.
   const move = useCallback(
-    (next: Place, history: 'push' | 'replace') => {
+    (next: Place, history: 'push' | 'replace' | 'open') => {
       moved.current = next;
-      onPlaceChange(next, history);
+      const stack = pushed.current;
+      const at = next.open ?? next.bundle;
+      if (history === 'open') stack.push(at);
+      else if (history === 'push') stack.length = 0;
+      else if (stack.length > 0) stack[stack.length - 1] = at;
+      onPlaceChange(next, history === 'replace' ? 'replace' : 'push');
     },
     [onPlaceChange],
   );
@@ -56,6 +73,8 @@ export function useSelectedPlace({
   useEffect(() => {
     if (place === moved.current) return;
     moved.current = place;
+    if (isGoingBack.current) isGoingBack.current = false;
+    else pushed.current = [];
     written.current = place.open ?? place.bundle;
     setArrived(place);
     latest.current.arrive(place);
@@ -68,8 +87,8 @@ export function useSelectedPlace({
     if (isMany || at === written.current) return;
     written.current = at;
     setArrived(undefined);
-    const { view, bundle, open } = latest.current;
-    move(placeIn(view, bundle, open), 'replace');
+    const { place, bundle, open } = latest.current;
+    move(placeIn(place.view, bundle, open), 'replace');
   }, [isMany, at, move, latest]);
 
   const opens = arrived?.open;
@@ -81,19 +100,19 @@ export function useSelectedPlace({
     if (opens === undefined || shown === undefined || shown.length > 0) return;
     setArrived(undefined);
     // The member may have moved on already, as archiving it does.
-    const { view, bundle, open } = latest.current;
+    const { place, bundle, open } = latest.current;
     if (open !== opens) return;
     written.current = bundle;
     latest.current.close();
-    move(placeIn(view, bundle, undefined), 'replace');
+    move(placeIn(place.view, bundle, undefined), 'replace');
   }, [opens, shown, move, latest]);
 
   // The view changes under the open conversation, as a search typed or a folder renamed changes it.
   // A filter turned on or off takes the place of the view it filters.
   const onViewChange = useCallback(
     (next: View, history?: 'push' | 'replace') => {
-      const { view, bundle, open } = latest.current;
-      move(placeIn(next, bundle, open), history ?? historyFrom(view));
+      const { place, bundle, open } = latest.current;
+      move(placeIn(next, bundle, open), history ?? historyFrom(place.view));
     },
     [move, latest],
   );
@@ -102,13 +121,35 @@ export function useSelectedPlace({
     (next: View) => {
       written.current = undefined;
       setArrived(undefined);
-      move({ view: next }, historyFrom(latest.current.view));
+      move({ view: next }, historyFrom(latest.current.place.view));
     },
     [move, latest],
   );
+  // The member shows a bundle, a thread in it or a conversation, or nothing, in the view: opened
+  // over the entry shown, so Back returns to it, or in its place.
+  const show = useCallback(
+    (opened: Omit<Place, 'view'>, history: 'open' | 'replace') => {
+      written.current = opened.open ?? opened.bundle;
+      const { view } = latest.current.place;
+      move(placeIn(view, opened.bundle, opened.open), history);
+    },
+    [move, latest],
+  );
+  // Back to what the entry shown was opened over, where this workbench opened it, and otherwise
+  // nothing, for the member to close what's open in its place.
+  const back = useCallback(() => {
+    const { place } = latest.current;
+    const at = place.open ?? place.bundle;
+    const stack = pushed.current;
+    if (at === undefined || stack.at(-1) !== at) return false;
+    stack.pop();
+    isGoingBack.current = true;
+    onBack();
+    return true;
+  }, [onBack, latest]);
   // A search typed or a filter turned on makes a view of its own, which the place didn't name.
   const isArrived = arrived?.view === view;
-  return { move, onViewChange, chooseView, written, pushed, isArrived };
+  return { show, back, onViewChange, chooseView, isArrived };
 }
 
 /** The place of a view, with the bundle and the conversation open in it, if any. */
