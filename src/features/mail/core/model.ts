@@ -237,7 +237,7 @@ export type View =
   | { in: 'folder'; folder: FolderRef; unread?: true }
   | { in: 'inbox'; unread?: true }
   | { in: 'flagged' | 'drafts' | 'outbox' }
-  | { in: 'search'; text: string; fullText?: boolean };
+  | { in: 'search'; text: string; fullText?: true };
 
 /**
  * Where a member is, as the address names it: the view open, the bundle open in an Inbox view, and
