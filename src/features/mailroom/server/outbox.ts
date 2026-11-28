@@ -45,6 +45,14 @@ type Came = { sent: Outgoing } | { undone: MessageRef | null };
 /** A press the Mailroom has taken: its send, while the Outbox holds it, and what came of it. */
 type Pressed = { send?: Outgoing; came?: Came };
 
+/** What a press asked again answers: its send, as it stands or as it went, or refused if undone. */
+function answerOf(pressed: Pressed | undefined): Outgoing | undefined {
+  if (pressed?.send) return pressed.send;
+  if (!pressed?.came) return undefined;
+  if ('sent' in pressed.came) return pressed.came.sent;
+  throw new Error('The send was undone.');
+}
+
 export function outboxQueue(sending: Sending) {
   const { sql, hint } = sending;
   let running = false;
@@ -142,12 +150,8 @@ export function outboxQueue(sending: Sending) {
       opened: string,
       id: string,
     ): Outgoing {
-      const was = pressed(id);
-      if (was?.send) return was.send;
-      if (was?.came) {
-        if ('sent' in was.came) return was.came.sent;
-        throw new Error('The send was undone.');
-      }
+      const answered = answerOf(pressed(id));
+      if (answered) return answered;
       const held = all().find((entry) => sameRef(entry.draft, draft.draft));
       // An id another send already has never takes its place.
       const named = get(id) ? crypto.randomUUID() : id;
@@ -384,11 +388,8 @@ export function outboxCommands(ports: {
       const held = handing.get(press);
       if (held) return held.sent;
       const known = queue.pressed(press);
-      if (known?.send) return placed(known.send);
-      if (known?.came) {
-        if ('sent' in known.came) return placed(known.came.sent);
-        throw new Error('The send was undone.');
-      }
+      const answered = answerOf(known);
+      if (answered) return placed(answered);
       outbox.checkPress(ago, known !== undefined);
       queue.press(press, new Date(arrived).toISOString());
       if ('save' in sent) {
