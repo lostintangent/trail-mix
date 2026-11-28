@@ -41,7 +41,7 @@ export function messageCommands(ports: {
   };
 
   const byAccount = (refs: MessageRef[]) =>
-    Map.groupBy(input.refsOf(refs), ({ account }) => {
+    Map.groupBy(refs, ({ account }) => {
       if (!ports.book.get(account)) throw new Error('There is no such account.');
       return account;
     });
