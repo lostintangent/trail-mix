@@ -84,7 +84,6 @@ export function workbenchCommands({
       title: 'Undo',
       group: 'Conversation',
       shortcut: 'Z',
-      menuIcon: 'undo',
       isEnabled: undo !== undefined,
       run: () => undo?.(),
     },
@@ -127,7 +126,6 @@ export function workbenchCommands({
       title: 'Keyboard shortcuts',
       group: 'Help',
       shortcut: '?',
-      menuIcon: 'keyboard',
       run: showShortcuts,
     },
   ];

@@ -41,7 +41,6 @@ export function accountCommands({
       id: 'account.erase-everything',
       title: 'Erase everything Trail Mix holds for you',
       group,
-      menuIcon: 'eraser',
       isDestructive: true,
       isEnabled: !keeps,
       run: erase,

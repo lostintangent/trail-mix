@@ -26,17 +26,7 @@ export type Command = CommandLike & {
 
 /** The icons a command only menus draw may name, which the menus bring with them. */
 export type MenuIconName =
-  | 'code'
-  | 'eraser'
-  | 'folderPen'
-  | 'folderPlus'
-  | 'folderX'
-  | 'keyboard'
-  | 'logIn'
-  | 'mailMinus'
-  | 'rotateCw'
-  | 'settings'
-  | 'undo';
+  'folderPen' | 'folderPlus' | 'folderX' | 'logIn' | 'mailMinus' | 'settings';
 
 /** Whether `Mod` means ⌘, as on Apple platforms, rather than Ctrl. */
 export const isApple =

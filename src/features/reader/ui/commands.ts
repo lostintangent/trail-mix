@@ -9,7 +9,6 @@ export function sourceCommand(view: (() => void) | undefined): Command {
     id: 'message.source',
     title: 'View source',
     group: 'Message',
-    menuIcon: 'code',
     isEnabled: view !== undefined,
     run: () => view?.(),
   };
