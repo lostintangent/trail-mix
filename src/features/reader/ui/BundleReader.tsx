@@ -38,8 +38,6 @@ type BundleReaderProps = {
   /** Its threads, newest first, at their true count, with the places of those on their way empty. */
   threads: Listed<ConversationSummary>;
   account: Account | undefined;
-  /** The name of the folder its threads lie in, its account's Inbox. */
-  folder: string;
   /** What the reader scrolls, which the threads are drawn in as they come into sight. */
   scroller: HTMLElement | null;
   /** Opens a thread in the reader, in the bundle's place. */
@@ -71,7 +69,6 @@ export function BundleReader({
   bundle,
   threads,
   account,
-  folder,
   scroller,
   onOpen,
   onShown,
@@ -115,7 +112,7 @@ export function BundleReader({
               )}
             >
               {index === 0 ? (
-                <Head bundle={bundle} account={account} folder={folder} />
+                <Head bundle={bundle} account={account} />
               ) : thread ? (
                 <ThreadSheet thread={thread} onOpen={onOpen} />
               ) : (
@@ -129,12 +126,11 @@ export function BundleReader({
   );
 }
 
-/** The bundle's repository, set as a conversation's subject is, and the line under it. */
-function Head({
-  bundle,
-  account,
-  folder,
-}: Pick<BundleReaderProps, 'bundle' | 'account' | 'folder'>) {
+/**
+ * The bundle's repository, set as a conversation's subject is, and the line under it, which names
+ * the Inbox its threads lie in, as every bundle's do.
+ */
+function Head({ bundle, account }: Pick<BundleReaderProps, 'bundle' | 'account'>) {
   const { repository, count } = bundle;
   const slash = repository.indexOf('/') + 1;
   const address = repositoryAddressOf(repository);
@@ -148,7 +144,7 @@ function Head({
         account={account}
         says={[
           ...(account ? [account.name] : []),
-          folder,
+          'Inbox',
           counted(bundle.threads, 'thread'),
           counted(count, 'message'),
         ]}

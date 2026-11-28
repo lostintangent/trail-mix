@@ -21,12 +21,10 @@ import { media, tm } from '../../../app/theme/tokens.stylex.ts';
 import { afterPaint } from '../../../shared/afterPaint.ts';
 import type { Command } from '../../commands/index.ts';
 import type { ActionsPlace, InBundle } from '../../conversations/index.ts';
-import { folderName } from '../../folders/index.ts';
 import {
   bundlePartsOf,
   isBundle,
   type Account,
-  type AccountId,
   type BundleId,
   type ConversationId,
   type ConversationSummary,
@@ -334,7 +332,6 @@ export function ReaderPane({
                 bundle={listed.in.bundle}
                 threads={listed.in.threads}
                 account={accounts.find(({ id }) => id === listedAccount)}
-                folder={inboxNameOf(folders, listedAccount)}
                 scroller={threadsScroller}
                 onOpen={listed.onOpen}
                 onShown={listed.in.show}
@@ -410,12 +407,6 @@ const headingOf = (row: ConversationSummary | undefined) =>
 /** The repository a bundle gathers, as its newest thread writes it, once it or its row says. */
 const repositoryOf = ({ in: { bundle }, row }: OpenBundle) =>
   bundle?.repository ?? (row && isBundle(row) ? row.repository : '');
-
-/** What the member calls an account's Inbox, where its bundles' threads lie. */
-const inboxNameOf = (folders: readonly Folder[], account: AccountId | undefined) => {
-  const inbox = folders.find((folder) => folder.account === account && folder.role === 'inbox');
-  return inbox ? folderName(inbox) : 'Inbox';
-};
 
 /** How often a conversation is fetched again while a reply that left it waits for its copy. */
 const AWAITING_COPY_MS = 2_000;
