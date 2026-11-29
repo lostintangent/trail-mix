@@ -238,7 +238,7 @@ test('a row change reaches the triaged conversations and no others', () => {
   ]);
 });
 
-test('putting rows back returns each to its place by date, and restores what changed in place', () => {
+test('putting rows back returns each to its position by date, and restores what changed in place', () => {
   const row = (id: string, date: string, unread = 0) => ({ id, date, unread });
   const now = [row('a', '2026-11-09'), row('d', '2026-11-03', 0)];
   const earlier = [row('b', '2026-11-07'), row('c', '2026-11-05'), row('d', '2026-11-03', 2)];
@@ -251,14 +251,14 @@ test('putting rows back returns each to its place by date, and restores what cha
   ]);
 });
 
-test('a row put back beside one of the same date takes the place the Mailroom gives it, by id', () => {
+test('a row put back beside one of the same date takes the position the Mailroom gives it, by id', () => {
   const row = (id: string) => ({ id, date: '2026-11-09T06:04:00Z' });
 
   expect(putBack([row('c'), row('a')], [row('b')])).toEqual([row('c'), row('b'), row('a')]);
   expect(putBack([row('b')], [row('c'), row('a')])).toEqual([row('c'), row('b'), row('a')]);
 });
 
-test('places whose page hasn’t arrived stay empty under a change, and rows return around them', () => {
+test('positions whose page hasn’t arrived stay empty under a change, and rows return around them', () => {
   const row = (id: string, date: string) => ({ id, date, unread: 0, flagged: false });
   const a = row('a', '2026-11-09');
   const c = row('c', '2026-11-05');

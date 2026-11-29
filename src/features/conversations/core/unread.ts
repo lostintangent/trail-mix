@@ -38,7 +38,7 @@ export function unreadFilter(
 /**
  * A list of unread mail as it shows ahead of the Mailroom's: its unread rows, and the one `keep`
  * names whether or not it is, so a conversation read while it's open stays until the member leaves
- * it. Places not yet fetched stay as they are.
+ * it. Positions not yet fetched stay as they are.
  */
 export function unreadOnly<Row extends { id: ConversationId; unread: number }>(
   rows: Listed<Row>,

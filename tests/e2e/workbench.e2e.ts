@@ -849,7 +849,7 @@ test('search finds mail as it is typed, marks what matched, and reads bodies onl
   expect(problems).toEqual([]);
 }, 30_000);
 
-test('the list header names its view and holds only what acts on it, and the reader bar holds triage and place together', async () => {
+test('the list header names its view and holds only what acts on it, and the reader bar holds triage and position together', async () => {
   const { page, problems } = await open(SIZES.desktop);
   const list = page.locator('section[aria-labelledby]').first();
   const sidebar = page.getByRole('navigation', { name: 'Mailboxes' });
@@ -884,7 +884,7 @@ test('the list header names its view and holds only what acts on it, and the rea
   expect(menuGap).toBe(0);
   await goTo(page, 'Inbox');
   await page.getByRole('heading', { name: 'Inbox', level: 2 }).waitFor();
-  // The reader's bar keeps triage on its left and the place on its right, with the list shown.
+  // The reader's bar keeps triage on its left and the position on its right, with the list shown.
   await page.getByRole('option').nth(1).click();
   await page.locator('section[aria-label="Reader"] h1').waitFor();
   const header = page.getByRole('toolbar', { name: 'Conversation' });
@@ -897,18 +897,18 @@ test('the list header names its view and holds only what acts on it, and the rea
         .evaluateAll((all) => all.map((button) => button.getAttribute('aria-label')))
     ).slice(0, 5),
   ).toEqual(actionNames);
-  const place = header
+  const position = header
     .locator('span')
     .filter({ hasText: /^\d+ of \d+/ })
     .last();
   await header.getByRole('button', { name: 'Next conversation' }).waitFor();
   const more = (await header.getByRole('button', { name: 'More' }).boundingBox())!;
-  const placeBounds = (await place.boundingBox())!;
-  expect(more.x + more.width).toBeLessThan(placeBounds.x);
+  const positionBounds = (await position.boundingBox())!;
+  expect(more.x + more.width).toBeLessThan(positionBounds.x);
   expect(await headerButtons(list)).toEqual(['Unread only']);
 
   // In either theme, a selection of several keeps its own toolbar in its reader sheet, and with the
-  // list folded to its rail the same reader bar still holds actions and place.
+  // list folded to its rail the same reader bar still holds actions and position.
   const rows = page.getByRole('option');
   const selection = page.getByRole('region', { name: 'Selection' });
   const edge = page.getByRole('separator', { name: 'Resize the conversation list' });
@@ -1119,27 +1119,27 @@ test('a narrow list’s header gives up its unread count, whole, before a letter
 
 test('the reader says where its conversation sits, and steps to the ones either side', async () => {
   const { page, problems } = await open(SIZES.desktop);
-  // A bundle's row is a place like any other, and its sheet's bar says so as a conversation's does.
+  // A bundle's row has a position like any other, which its sheet's bar says as a conversation's.
   const bar = page.getByRole('toolbar', { name: /^(Conversation|Repository)$/ });
   const rows = page.getByRole('option');
   const listed = async () => Number(await rows.first().getAttribute('aria-setsize'));
   // The reader shows the selected row once its keys rest, and says where that row sits.
-  const shows = (place: string) =>
+  const shows = (position: string) =>
     page.waitForFunction(
-      (place) => {
+      (position) => {
         const title = document.querySelector('section[aria-label="Reader"] h1')?.textContent;
         const row = document.querySelector('[role="option"][aria-selected="true"]');
         const bar = document.querySelector(
           '[role="toolbar"][aria-label="Conversation"], [role="toolbar"][aria-label="Repository"]',
         );
-        return title && row?.textContent?.includes(title) && bar?.textContent?.includes(place);
+        return title && row?.textContent?.includes(title) && bar?.textContent?.includes(position);
       },
-      place,
+      position,
       { timeout: 5_000 },
     );
 
-  // The place counts the whole Inbox, though only its first page has arrived. The third row is the
-  // demo's toy-box bundle.
+  // The position counts the whole Inbox, though only its first page has arrived. The third row is
+  // the demo's toy-box bundle.
   await openConversation(page, 1);
   const inbox = await listed();
   expect(inbox).toBeGreaterThan(PAGE_SIZE);

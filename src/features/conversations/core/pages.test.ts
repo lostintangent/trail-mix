@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { bundleIdOf } from '../../mail/core/index.ts';
-import { listOf, neighbors, pagesCovering, placesOf, type Fetched } from './pages.ts';
+import { listOf, neighbors, pagesCovering, positionsOf, type Fetched } from './pages.ts';
 
 const rows = (...ids: string[]) => ids.map((id) => ({ id }));
 const page = (
@@ -17,11 +17,11 @@ const page = (
 const ids = (listed: readonly ({ id: string } | undefined)[] | undefined) =>
   listed?.map((row) => row?.id ?? '_').join(' ');
 
-test('a list is as long as its first page says, with its rows at their places', () => {
+test('a list is as long as its first page says, with its rows at their positions', () => {
   expect(ids(listOf([page(0, 5, ['a', 'b'])]))).toBe('a b _ _ _');
 });
 
-test('a page anywhere fills its own places, and the places between pages stay empty', () => {
+test('a page anywhere fills its own positions, and the positions between pages stay empty', () => {
   const listed = listOf([page(0, 8, ['a', 'b']), page(6, 8, ['g', 'h'])]);
 
   expect(ids(listed)).toBe('a b _ _ _ _ g h');
@@ -40,7 +40,7 @@ test('the freshest page says how long the list is, and rows past its end leave',
   expect(ids(listOf([fresher, page(0, 7, ['x', 'a'], 3)]))).toBe('x a _ _ _ _ _');
 });
 
-// New mail moved every row down a place after the later page was fetched, and before the first was.
+// New mail moved every row down one after the later page was fetched, and before the first was.
 test('a conversation two pages hold shows once, where the fresher page puts it', () => {
   const older = page(0, 6, ['a', 'b', 'c'], 1);
   const fresher = page(3, 7, ['c', 'd', 'e'], 2);
@@ -48,7 +48,7 @@ test('a conversation two pages hold shows once, where the fresher page puts it',
   expect(ids(listOf([older, fresher]))).toBe('a b _ c d e _');
 });
 
-test('a place two pages cover holds what the fresher page holds there', () => {
+test('a position two pages cover holds what the fresher page holds there', () => {
   const older = page(0, 4, ['a', 'b', 'c', 'd'], 1);
   const fresher = page(2, 4, ['x', 'y'], 2);
 
@@ -90,31 +90,31 @@ test('an empty list still has its first page asked about, to hear when mail arri
   expect(pagesCovering([[0, 12]], 0, 50)).toEqual([0]);
 });
 
-test('a fetched conversation is found at its place, and one not fetched is nowhere', () => {
-  const places = placesOf(listOf([page(0, 6, ['a', 'b']), page(4, 6, ['e', 'f'])])!);
+test('a fetched conversation is found at its position, and one not fetched is nowhere', () => {
+  const positions = positionsOf(listOf([page(0, 6, ['a', 'b']), page(4, 6, ['e', 'f'])])!);
 
-  expect([places.get('b'), places.get('e'), places.get('c')]).toEqual([1, 4, undefined]);
+  expect([positions.get('b'), positions.get('e'), positions.get('c')]).toEqual([1, 4, undefined]);
 });
 
 test('the reader prepares the rows below and above the selected one, or the first two with none', () => {
   const listed = rows('a', 'b', 'c', 'd');
-  const places = placesOf(listed);
-  expect(neighbors(listed, places, 'c')).toEqual(['d', 'b']);
-  expect(neighbors(listed, places, 'a')).toEqual(['b']);
-  expect(neighbors(listed, places, undefined)).toEqual(['a', 'b']);
+  const positions = positionsOf(listed);
+  expect(neighbors(listed, positions, 'c')).toEqual(['d', 'b']);
+  expect(neighbors(listed, positions, 'a')).toEqual(['b']);
+  expect(neighbors(listed, positions, undefined)).toEqual(['a', 'b']);
 });
 
 test('the reader prepares nothing around a selected row the list hasn’t listed yet', () => {
   const listed = rows('a', 'b');
-  expect(neighbors(listed, placesOf(listed), 'far')).toEqual([]);
+  expect(neighbors(listed, positionsOf(listed), 'far')).toEqual([]);
   expect(neighbors(undefined, new Map(), undefined)).toEqual([]);
 });
 
 test('the reader prepares no bundle, and no row whose page hasn’t arrived', () => {
   const bundle = bundleIdOf('work', 'acme/site');
   const listed = [{ id: 'a' }, { id: bundle }, undefined, { id: 'd' }];
-  const places = placesOf(listed);
-  expect(neighbors(listed, places, 'a')).toEqual([]);
-  expect(neighbors(listed, places, 'd')).toEqual([]);
-  expect(neighbors(listed, places, bundle)).toEqual(['a']);
+  const positions = positionsOf(listed);
+  expect(neighbors(listed, positions, 'a')).toEqual([]);
+  expect(neighbors(listed, positions, 'd')).toEqual([]);
+  expect(neighbors(listed, positions, bundle)).toEqual(['a']);
 });

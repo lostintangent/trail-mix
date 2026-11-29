@@ -6,11 +6,11 @@ import { RegisteredCommandButton } from '../../commands/index.ts';
 /**
  * Where the conversation shown sits in the list, as "3 of 12", and the moves to the ones either
  * side of it. A conversation the list no longer holds, as one just archived from Flagged may be,
- * has no place.
+ * has no position.
  */
-export function ReaderPlace({ at, of }: { at: number; of: number }) {
+export function ReaderPosition({ at, of }: { at: number; of: number }) {
   return (
-    <span {...stylex.props(styles.place)}>
+    <span {...stylex.props(styles.position)}>
       {at > 0 && (
         <span {...stylex.props(styles.count)}>
           {at} of {of}
@@ -23,7 +23,7 @@ export function ReaderPlace({ at, of }: { at: number; of: number }) {
 }
 
 const styles = stylex.create({
-  place: {
+  position: {
     display: 'flex',
     alignItems: 'center',
     gap: spacingVars['--spacing-0-5'],

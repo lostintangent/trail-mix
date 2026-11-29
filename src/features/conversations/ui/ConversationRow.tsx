@@ -230,14 +230,14 @@ export function RowRuler({ ref }: { ref: RefObject<HTMLDivElement | null> }) {
 
 /**
  * A row on its way, in the shape of a conversation's, its lines of lengths that differ from row to
- * row. Given its place, it lies where the row will, and shows only once late, while assistive
+ * row. Given its offset, it lies where the row will, and shows only once late, while assistive
  * technology hears the list is busy instead. Without one, it stands in a list on its way.
  */
 export function RowSkeleton({ row, top }: { row: number; top?: number }) {
   const width = (widths: readonly string[]) => widths[row % widths.length] ?? '50%';
-  const place = top === undefined ? styles.standing : [styles.placed(top), pendingStyles.late];
+  const layout = top === undefined ? styles.standing : [styles.placed(top), pendingStyles.late];
   return (
-    <div aria-hidden {...stylex.props(styles.row, styles.pending, place)}>
+    <div aria-hidden {...stylex.props(styles.row, styles.pending, layout)}>
       <span {...stylex.props(styles.avatar)}>
         <Skeleton width="32px" height="32px" radius="rounded" index={row} />
       </span>

@@ -102,8 +102,8 @@ test('a bundle opens its threads unread, a thread opens under it and links to Gi
   );
 
   await first.click();
-  const place = page.getByRole('toolbar', { name: 'Conversation' });
-  await place.getByText(/^1 of \d+$/).waitFor();
+  const position = page.getByRole('toolbar', { name: 'Conversation' });
+  await position.getByText(/^1 of \d+$/).waitFor();
   await shows(page, title);
   await reader(page).getByRole('button', { name: TOY_BOX, exact: true }).click();
   await shows(page, TOY_BOX);
@@ -136,7 +136,7 @@ test('a bundle opens its threads unread, a thread opens under it and links to Gi
   await expect(threadRows(page, TOY_BOX).count()).resolves.toBe(0);
 }, 60_000);
 
-test('a thread deep in its bundle opens at its place on a reload, and J moves on from it', async () => {
+test('a thread deep in its bundle opens at its position on a reload, and J moves on from it', async () => {
   const page = await app.open(SIZES.desktop);
   await bundleRow(page, TOY_BOX).click();
   await shows(page, TOY_BOX);
@@ -153,17 +153,17 @@ test('a thread deep in its bundle opens at its place on a reload, and J moves on
   const deep = reader(page).locator('[data-index="56"] article > div > button');
   const [title = ''] = (await deep.textContent())!.split(' #');
   await deep.click();
-  const place = page.getByRole('toolbar', { name: 'Conversation' });
-  await place.getByText(/^56 of \d+$/).waitFor();
-  const threads = Number(/of (\d+)/.exec((await place.textContent())!)![1]);
+  const position = page.getByRole('toolbar', { name: 'Conversation' });
+  await position.getByText(/^56 of \d+$/).waitFor();
+  const threads = Number(/of (\d+)/.exec((await position.textContent())!)![1]);
   await openedOnceRested(page);
   const address = page.url();
 
   await page.reload();
-  await place.getByText(`56 of ${threads}`).waitFor();
+  await position.getByText(`56 of ${threads}`).waitFor();
   await shows(page, title);
   await page.keyboard.press('j');
-  await place.getByText(`57 of ${threads}`).waitFor();
+  await position.getByText(`57 of ${threads}`).waitFor();
 
   // Closing it before the page holding it arrives waits for that page, and the bundle opens with
   // the thread in sight rather than at its top.

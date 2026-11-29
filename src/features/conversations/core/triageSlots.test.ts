@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { triageAt } from './triagePlaces.ts';
+import { triageAt } from './triageSlots.ts';
 
 test('a desktop shows every triage control in its bar, and nowhere else', () => {
   expect(triageAt('bar', false)).toBe('all');

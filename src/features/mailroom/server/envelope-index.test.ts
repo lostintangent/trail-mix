@@ -93,7 +93,7 @@ const conversationsIn = ({ items }: Page) =>
 
 /**
  * Checks that a list asked around each of its rows gives the page of `size` holding it, as asked at
- * that page's place, and its first page around a row it doesn't hold.
+ * that page's position, and its first page around a row it doesn't hold.
  */
 function expectPagesAround(
   pageOf: (at: PageAt, size: number) => Page,
@@ -102,10 +102,10 @@ function expectPagesAround(
 ) {
   const rows = pageOf(0, 1000).items;
   expect(rows.length).toBeGreaterThan(size);
-  rows.forEach((row, place) => {
+  rows.forEach((row, position) => {
     const page = pageOf({ around: row.id }, size);
-    expect(page).toEqual(pageOf(place - (place % size), size));
-    expect(page.items[place % size]?.id).toBe(row.id);
+    expect(page).toEqual(pageOf(position - (position % size), size));
+    expect(page.items[position % size]?.id).toBe(row.id);
   });
   expect(pageOf({ around: elsewhere }, size)).toEqual(pageOf(0, size));
 }
@@ -547,8 +547,8 @@ describe('a list', () => {
       expect(listed(idOf('newer'))).toEqual(['newer', 'older']);
       expect(listed('personal:nowhere')).toEqual(['newer', 'older']);
       // Pages through them exactly once, the one kept open among them.
-      const pages = [0, 2].flatMap((place) =>
-        shown(store.page(view, place, 2, idOf('read')).items),
+      const pages = [0, 2].flatMap((position) =>
+        shown(store.page(view, position, 2, idOf('read')).items),
       );
       expect(pages).toEqual(['newer', 'read', 'older']);
     }
@@ -628,9 +628,9 @@ describe('a GitHub bundle', () => {
     );
     const id = bundleIdOf('personal', 'o/r');
     const seen: number[] = [];
-    for (let place = 0; place < 7; place += 3) {
-      const page = store.bundle(id, place, 3);
-      expect([page.at, page.total, page.bundle?.threads]).toEqual([place, 7, 7]);
+    for (let position = 0; position < 7; position += 3) {
+      const page = store.bundle(id, position, 3);
+      expect([page.at, page.total, page.bundle?.threads]).toEqual([position, 7, 7]);
       seen.push(...page.items.map((item) => item.github?.number ?? 0));
     }
     expect(seen).toEqual([7, 6, 5, 4, 3, 2, 1]);
@@ -712,9 +712,9 @@ describe('a GitHub bundle', () => {
     );
     for (const view of [{ in: 'inbox' }, { in: 'folder', folder: INBOX }] as const) {
       const seen: string[] = [];
-      for (let place = 0; place < 23; place += 5) {
-        const page = store.page(view, place, 5);
-        expect([page.at, page.total]).toEqual([place, 23]);
+      for (let position = 0; position < 23; position += 5) {
+        const page = store.page(view, position, 5);
+        expect([page.at, page.total]).toEqual([position, 23]);
         seen.push(...page.items.map((item) => `${item.date} ${item.id}`));
       }
       expect(store.page(view, 25, 5)).toEqual({ items: [], at: 25, total: 23 });

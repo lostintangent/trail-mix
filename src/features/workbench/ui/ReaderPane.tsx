@@ -20,7 +20,7 @@ import {
 import { media, tm } from '../../../app/theme/tokens.stylex.ts';
 import { afterPaint } from '../../../shared/afterPaint.ts';
 import type { Command } from '../../commands/index.ts';
-import type { ActionsPlace, InBundle } from '../../conversations/index.ts';
+import type { ActionsSlot, InBundle } from '../../conversations/index.ts';
 import {
   bundlePartsOf,
   isBundle,
@@ -66,7 +66,7 @@ export type Acting = {
  * Where the composer lies: docked under the conversation it answers, filling the reader for a
  * message of its own, or over everything on a phone, wherever it was begun.
  */
-export type ComposerPlace = 'docked' | 'filled' | 'over';
+export type ComposerDock = 'docked' | 'filled' | 'over';
 
 /**
  * The bundle selected in the list. While none of its threads is open, its threads lie on the
@@ -85,7 +85,7 @@ type OpenBundle = {
   onOpen: (thread: ConversationId) => void;
   onClose: () => void;
   /** What can be done to it, drawn where a conversation's actions are. */
-  actions: (place: ActionsPlace) => ReactNode;
+  actions: (slot: ActionsSlot) => ReactNode;
 };
 
 /**
@@ -100,7 +100,7 @@ export function ReaderPane({
   upcoming,
   onShown,
   actions,
-  place,
+  position,
   actionsFor,
   onMessageKey,
   writing,
@@ -130,15 +130,15 @@ export function ReaderPane({
    * split between the bar at the top of the screen and the island at the bottom. The island, whose
    * Reply needs the conversation, waits for it.
    */
-  actions: (acting: Acting, place: ActionsPlace) => ReactNode;
+  actions: (acting: Acting, slot: ActionsSlot) => ReactNode;
   /** Where the conversation or bundle shown sits in the list, at the end of a desktop's bar. */
-  place: (shown: ConversationId) => ReactNode;
+  position: (shown: ConversationId) => ReactNode;
   /** What can be done with one of its messages, as the reader's own. The same function each render. */
   actionsFor: (message: Message) => readonly Command[];
   /** Keys pressed inside a message, which the window never hears. The same function each render. */
   onMessageKey: (event: KeyboardEvent) => void;
   /** The composer, while the member writes, and where it lies. */
-  writing: { composer: ReactNode; place: ComposerPlace } | undefined;
+  writing: { composer: ReactNode; dock: ComposerDock } | undefined;
   /** Drafts the reader leaves out, such as the one being written. */
   hiding: Hiding;
   /** The sends this device follows, each at the end of its conversation while it is on its way. */
@@ -215,10 +215,10 @@ export function ReaderPane({
     !isUnopened &&
     (isPending || (conversation?.length ?? 0) > 0);
   // Where it sits in the list is known before it arrives, so the bar stands still as it does.
-  const placed = useMemo(
+  const positioned = useMemo(
     () =>
-      shown !== undefined && (isShowing || isOpening || isUnopened) ? place(shown) : undefined,
-    [shown, isShowing, isOpening, isUnopened, place],
+      shown !== undefined && (isShowing || isOpening || isUnopened) ? position(shown) : undefined,
+    [shown, isShowing, isOpening, isUnopened, position],
   );
   // So are its actions, from its row, so the bar doesn't fill in as the conversation arrives.
   const row = shown !== undefined && (isOpening || isUnopened) ? rowOf(shown) : undefined;
@@ -249,9 +249,9 @@ export function ReaderPane({
     () => reading && ((draft: Message) => onOpenDraft(draft, reading.conversation)),
     [reading, onOpenDraft],
   );
-  const isDocked = writing?.place === 'docked';
+  const isDocked = writing?.dock === 'docked';
   // A page lies on the sheet as a new message's composer does, filling it.
-  const isFilled = writing?.place === 'filled' || page !== undefined;
+  const isFilled = writing?.dock === 'filled' || page !== undefined;
   const announce = useEffectEvent((id: ConversationId) => onShown(id));
   // A conversation counts as shown once a frame has drawn it, so what that sets off, its read mark,
   // waits for that frame instead of holding up the key or click that opened it.
@@ -268,9 +268,9 @@ export function ReaderPane({
   // Preparing what comes next is never urgent, so a change to it, as when the open conversation
   // leaves the list, doesn't make the open conversation render again in the change's own frame.
   const preparing = useDeferredValue(upcoming);
-  // A bundle's actions stand where a conversation's do, with its place beside them in the bar.
+  // A bundle's actions stand where a conversation's do, with its position beside them in the bar.
   const barActions = listed ? listed.actions('bar') : bar;
-  const barPlace = listed ? barActions && place(listed.id) : placed;
+  const barPosition = listed ? barActions && position(listed.id) : positioned;
   const topActions = listed ? listed.actions('top') : top;
   const islandActions = listed ? listed.actions('island') : island;
   // A thread open in its bundle lies under the bundle's name, the way back to its threads, which a
@@ -313,15 +313,15 @@ export function ReaderPane({
         </div>
       ) : null}
       {/* A composer over everything lies outside the panes, wherever it is drawn. */}
-      {writing?.place === 'over' && writing.composer}
-      {(barActions || barPlace) && !isFilled ? (
+      {writing?.dock === 'over' && writing.composer}
+      {(barActions || barPosition) && !isFilled ? (
         <div
           role="toolbar"
-          aria-label={listed ? 'Repository' : barActions ? 'Conversation' : 'Place'}
+          aria-label={listed ? 'Repository' : barActions ? 'Conversation' : 'Position'}
           {...stylex.props(styles.bar)}
         >
           {barActions && <Suspense>{barActions}</Suspense>}
-          {barPlace}
+          {barPosition}
         </div>
       ) : null}
       {isFilled ? null : listed ? (

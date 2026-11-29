@@ -51,7 +51,7 @@ export function select(
 
 /**
  * A row leaving the list, and where it was, until the selection has moved on from it. Meanwhile it
- * stays picked, and places count from where it was.
+ * stays picked, and positions count from where it was.
  */
 export type Vacating<Row> = { row: Row; at: number };
 
@@ -59,12 +59,12 @@ export type Vacating<Row> = { row: Row; at: number };
  * Where a conversation sits in a list, and where the row after it is: while it leaves, where it was,
  * so the row that took its place is the one after it. One neither listed nor leaving sits at -1.
  */
-export function placeAmong(
-  places: ReadonlyMap<ConversationId, number>,
+export function positionAmong(
+  positions: ReadonlyMap<ConversationId, number>,
   vacating: Vacating<{ id: ConversationId }> | undefined,
   id: ConversationId | undefined,
 ): { at: number; after: number } {
-  const at = id === undefined ? -1 : (places.get(id) ?? -1);
+  const at = id === undefined ? -1 : (positions.get(id) ?? -1);
   return at < 0 && vacating !== undefined && vacating.row.id === id
     ? { at: vacating.at, after: vacating.at }
     : { at, after: at + 1 };
@@ -76,13 +76,13 @@ export function placeAmong(
  */
 export function pickedIn<Row extends { id: ConversationId }>(
   rows: readonly (Row | undefined)[] | undefined,
-  places: ReadonlyMap<ConversationId, number>,
+  positions: ReadonlyMap<ConversationId, number>,
   ids: readonly ConversationId[],
   vacating: Vacating<Row> | undefined,
 ): Row[] {
   const picked = ids
-    .flatMap((id) => rows?.[places.get(id) ?? -1] ?? [])
-    .toSorted((a, b) => (places.get(a.id) ?? 0) - (places.get(b.id) ?? 0));
+    .flatMap((id) => rows?.[positions.get(id) ?? -1] ?? [])
+    .toSorted((a, b) => (positions.get(a.id) ?? 0) - (positions.get(b.id) ?? 0));
   return vacating && ids.includes(vacating.row.id) && !picked.includes(vacating.row)
     ? [...picked, vacating.row]
     : picked;

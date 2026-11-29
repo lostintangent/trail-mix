@@ -131,10 +131,10 @@ export const workbench: BenchArea = {
         const keys = await deskWatch.during(`Moving through a bundle by key, round ${round}`, () =>
           keyMoves(desk, timing, J, THREAD_REPEATS),
         );
-        const place = await desk.getByRole('toolbar', { name: 'Conversation' }).textContent();
-        if (!place?.includes(`${THREAD_REPEATS + 1} of `)) {
+        const position = await desk.getByRole('toolbar', { name: 'Conversation' }).textContent();
+        if (!position?.includes(`${THREAD_REPEATS + 1} of `)) {
           throw new Error(
-            `Holding J ${THREAD_REPEATS} times from the first thread reached ${place}.`,
+            `Holding J ${THREAD_REPEATS} times from the first thread reached ${position}.`,
           );
         }
         return keys;

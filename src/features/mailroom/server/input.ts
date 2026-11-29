@@ -91,13 +91,13 @@ export function viewOf(value: unknown): View {
 const unreadOf = (value: unknown) => (value === true ? ({ unread: true } as const) : {});
 
 /**
- * Where a page of a list starts: at a place, with 0 the newest, or the start of the list when there
- * is none, or around a row, a conversation or a bundle, named by its id.
+ * Where a page of a list starts: at a position, with 0 the newest, or the start of the list when
+ * there is none, or around a row, a conversation or a bundle, named by its id.
  */
 export function pageAtOf(value: unknown): PageAt {
   if (value === undefined || value === null) return 0;
   if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return value;
-  return { around: idOf('a row of a list', 1000)(record(value, 'a place in a list').around) };
+  return { around: idOf('a row of a list', 1000)(record(value, 'a position in a list').around) };
 }
 
 export const conversationOf: (value: unknown) => ConversationId = idOf('a conversation', 1000);

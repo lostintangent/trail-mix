@@ -97,10 +97,10 @@ export type Show = (first: number, last: number, selected: number, ahead?: boole
 
 /**
  * A list's rows at its true length from its first page on: a view's, or a bundle's threads. Each
- * page is a snapshot of its own, kept by its place, so a hint refetches only the first page, which
- * says how long the list is, and the pages on screen. Pages fetched earlier, now out of sight, still
- * show where they lie, as a selected row scrolled far away does. The first page, which also carries
- * what the list says of itself, is asked for at once, and `show` asks for the rest.
+ * page is a snapshot of its own, kept by its position, so a hint refetches only the first page,
+ * which says how long the list is, and the pages on screen. Pages fetched earlier, now out of
+ * sight, still show where they lie, as a selected row scrolled far away does. The first page, which
+ * also carries what the list says of itself, is asked for at once, and `show` asks for the rest.
  */
 export function usePages<Fetched extends Page, Key extends readonly unknown[]>(
   list: ListOf,
@@ -109,7 +109,7 @@ export function usePages<Fetched extends Page, Key extends readonly unknown[]>(
     placeholderData,
     enabled,
   }: {
-    /** How to ask for the page that starts at a place. */
+    /** How to ask for the page that starts at a position. */
     pageAt: (at: number) => UseQueryOptions<Fetched, Error, Fetched, Key>;
     /** What the first page shows while it is on its way, as a search's earlier results. */
     placeholderData?: UseQueryOptions<Fetched, Error, Fetched, Key>['placeholderData'];
@@ -182,17 +182,17 @@ export function usePages<Fetched extends Page, Key extends readonly unknown[]>(
  */
 export function useAround<Fetched extends Page, Key extends QueryKey>(
   row: ConversationId | undefined,
-  places: ReadonlyMap<string, number> | undefined,
+  positions: ReadonlyMap<string, number> | undefined,
   isFetching: boolean,
   query: UseQueryOptions<Fetched, Error, Fetched, Key>,
 ): { awaits: boolean; isDone: boolean } {
-  const isAsked = row !== undefined && places !== undefined && !places.has(row);
+  const isAsked = row !== undefined && positions !== undefined && !positions.has(row);
   const around = useQuery({ ...query, enabled: isAsked });
   const awaits =
     isAsked &&
     (around.isLoading || (isFetching && around.data?.items.some(({ id }) => id === row) === true));
   const isDone =
-    row !== undefined && places !== undefined && (!isAsked || (around.isFetched && !awaits));
+    row !== undefined && positions !== undefined && (!isAsked || (around.isFetched && !awaits));
   return { awaits, isDone };
 }
 

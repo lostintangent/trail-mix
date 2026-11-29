@@ -56,9 +56,9 @@ export function listsIn(sql: Sql) {
 
   /**
    * The rows of one page of a list that merges `parts`, each a query of `id` and `date`, newest
-   * first and ties by id, and where the page starts. A page asked at a place passes over the rows
-   * above it. One asked around a row counts them instead, and reads outward from the row, so it
-   * costs no more however deep the row lies.
+   * first and ties by id, and where the page starts. A page asked at a position passes over the
+   * rows above it. One asked around a row counts them instead, and reads outward from the row, so
+   * it costs no more however deep the row lies.
    */
   function pageOf(
     parts: readonly Part[],
@@ -68,7 +68,7 @@ export function listsIn(sql: Sql) {
     const all = parts.map((part) => part.sql).join(' UNION ALL ');
     const each = parts.flatMap((part) => part.params);
     const row = typeof asked === 'number' ? undefined : rowAmong(parts, asked.around);
-    const at = startOf(asked, size, () => row?.place);
+    const at = startOf(asked, size, () => row?.position);
     const summaries = (page: string, ...bound: SqlValue[]) =>
       sql.all<{ summary: string }>(
         `SELECT coalesce(c.summary, b.summary) AS summary FROM (${page}) p
@@ -80,7 +80,7 @@ export function listsIn(sql: Sql) {
       const page = `${all} ORDER BY date DESC, id DESC LIMIT ? OFFSET ?`;
       return { rows: summaries(page, ...each, size, at), at };
     }
-    const above = row.place - at;
+    const above = row.position - at;
     const page = `
       SELECT * FROM (
         SELECT id, date FROM (${all}) WHERE (date, id) > (?, ?) ORDER BY date, id LIMIT ?
@@ -93,18 +93,18 @@ export function listsIn(sql: Sql) {
 
   /**
    * A row of a list that merges `parts`, each a query of `id` and `date`, newest first and ties by
-   * id, with its place, which is how many rows come before it, or nothing when none of them holds
-   * it.
+   * id, with its position, which is how many rows come before it, or nothing when none of them
+   * holds it.
    */
   function rowAmong(
     parts: readonly Part[],
     id: string,
-  ): { id: string; date: string; place: number } | undefined {
+  ): { id: string; date: string; position: number } | undefined {
     const [held] = parts.flatMap((part) =>
       sql.all<{ date: string }>(`SELECT date FROM (${part.sql}) WHERE id = ?`, ...part.params, id),
     );
     if (!held) return undefined;
-    const place = parts.reduce(
+    const position = parts.reduce(
       (above, part) =>
         above +
         sql.all<{ above: number }>(
@@ -115,16 +115,16 @@ export function listsIn(sql: Sql) {
         )[0]!.above,
       0,
     );
-    return { id, date: held.date, place };
+    return { id, date: held.date, position };
   }
 
   return {
     /**
-     * One page of a view, newest first: `size` rows from its place `at`, with 0 the newest, or the
-     * page holding the row `at` names, and how many the view holds. An Inbox view lists the
+     * One page of a view, newest first: `size` rows from its position `at`, with 0 the newest, or
+     * the page holding the row `at` names, and how many the view holds. An Inbox view lists the
      * conversations no bundle holds and the bundles beside them, merging the two as far as the
-     * page's place by id alone, and reads only the page's own rows. A view of unread mail lists its
-     * unread rows, and the read one `keep` names, if it holds it.
+     * page's position by id alone, and reads only the page's own rows. A view of unread mail lists
+     * its unread rows, and the read one `keep` names, if it holds it.
      */
     page(
       view: Exclude<View, { in: 'search' } | { in: 'outbox' }>,
@@ -192,7 +192,7 @@ export function listsIn(sql: Sql) {
     /**
      * One page of the conversations with a message whose senders, recipients, subject or preview
      * hold every word of `text`, each word as typed so far, across every account: `size` of them
-     * from place `at`, or around the conversation it names, and how many are listed. They come
+     * from position `at`, or around the conversation it names, and how many are listed. They come
      * newest first by the newest message that matches, and each row shows that message. A search
      * lists at most its newest `most`, so it reads matches newest first and stops there, and a
      * first letter costs no more than a word.
@@ -251,18 +251,18 @@ export function pageAfter(
 }
 
 /**
- * Where a page starts: at the place asked for, or at the page of `size` holding the row asked
- * around, from the place `placeOfRow` finds for it, or at the top of a list that doesn't hold it,
- * for which it finds nothing or −1, as `findIndex` does.
+ * Where a page starts: at the position asked for, or at the page of `size` holding the row asked
+ * around, from the position `positionOfRow` finds for it, or at the top of a list that doesn't hold
+ * it, for which it finds nothing or −1, as `findIndex` does.
  */
 function startOf(
   asked: PageAt,
   size: number,
-  placeOfRow: (id: string) => number | undefined,
+  positionOfRow: (id: string) => number | undefined,
 ): number {
   if (typeof asked === 'number') return asked;
-  const place = placeOfRow(asked.around) ?? -1;
-  return place < 0 ? 0 : place - (place % size);
+  const position = positionOfRow(asked.around) ?? -1;
+  return position < 0 ? 0 : position - (position % size);
 }
 
 /** A query of a list's rows of one kind, and the values it takes. */

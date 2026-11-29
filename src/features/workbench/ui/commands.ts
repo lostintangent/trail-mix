@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { SEARCH_COMMAND, UNDO_COMMAND, type Command } from '../../commands/index.ts';
 import type { ConversationId } from '../../mail/core/index.ts';
-import type { ComposerPlace } from './ReaderPane.tsx';
+import type { ComposerDock } from './ReaderPane.tsx';
 
 /** The id of the command that folds the sidebar to its rail and back. */
 export const FOLD_SIDEBAR = 'sidebar.fold';
@@ -140,14 +140,14 @@ export type PhonePane = 'sidebar' | 'list' | 'reader';
  * palette act on the conversation behind it or move the list from under it. Keys typed straight
  * after New message, before its fields are drawn, then do nothing. A reply docked under its
  * conversation leaves it to them, and one on its way to its editor counts as the composer too,
- * while its conversation stays in view with its place in the list.
+ * while its conversation stays in view with its position in the list.
  */
 export function readerCover({
   composer,
   isReplyOnItsWay,
   open,
 }: {
-  composer: ComposerPlace | undefined;
+  composer: ComposerDock | undefined;
   isReplyOnItsWay: boolean;
   /** The one conversation open in the reader, if one is rather than none or several picked. */
   open: ConversationId | undefined;

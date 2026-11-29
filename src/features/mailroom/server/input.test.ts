@@ -76,7 +76,7 @@ test('an argument left out before a later one arrives as null, and reads as left
   }
 });
 
-test('a page starts at a place, or around a row named by its id and nothing else', () => {
+test('a page starts at a position, or around a row named by its id and nothing else', () => {
   expect(pageAtOf(null)).toBe(0);
   expect(pageAtOf(50)).toBe(50);
   expect(pageAtOf({ around: 'c1', member: 'eve@example.com' })).toEqual({ around: 'c1' });

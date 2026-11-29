@@ -39,8 +39,8 @@ import { PanelEdge } from './PanelEdge.tsx';
 import { PANELS } from './panels.ts';
 import { useReadMark } from './useReadMark.ts';
 import { useSelectedPlace } from './useSelectedPlace.ts';
-import { ReaderPane, type Acting, type ComposerPlace } from './ReaderPane.tsx';
-import { ReaderPlace } from './ReaderPlace.tsx';
+import { ReaderPane, type Acting, type ComposerDock } from './ReaderPane.tsx';
+import { ReaderPosition } from './ReaderPosition.tsx';
 import {
   askAhead,
   lightPaperCommand,
@@ -53,7 +53,7 @@ import {
 } from '../../reader/index.ts';
 import {
   ConversationListSkeleton,
-  type ActionsPlace,
+  type ActionsSlot,
   gitHubCommand,
   idsIn,
   listsUnreadOnly,
@@ -204,7 +204,10 @@ export function Workbench({
   accounts: readonly Account[];
   folders: readonly Folder[];
   counts: ViewCounts;
-  /** The view's whole list, with places not yet fetched empty. Nothing until its first page arrives. */
+  /**
+   * The view's whole list, with positions not yet fetched empty. Nothing until its first page
+   * arrives.
+   */
   conversations: Listed<ListItem> | undefined;
   /** Whether the view's rows are on their way. */
   isFetching: boolean;
@@ -226,9 +229,9 @@ export function Workbench({
     selected,
     isMany,
     vacating,
-    places,
+    positions,
     rowOf,
-    placeOf,
+    positionOf,
     picked,
     giveWay,
     backIfRefused: selectionBackIfRefused,
@@ -356,7 +359,7 @@ export function Workbench({
   // leaves out one read.
   const around = useAround(
     isArrived ? seeking : undefined,
-    conversations && places,
+    conversations && positions,
     isFetching,
     conversationsQuery(view, { around: seeking ?? '' }, isUnreadOnly ? seeking : undefined),
   );
@@ -410,7 +413,7 @@ export function Workbench({
       return;
     }
     // A thread is read in its bundle's list.
-    const inThreads = inBundle.threads?.[inBundle.places.get(id) ?? -1];
+    const inThreads = inBundle.threads?.[inBundle.positions.get(id) ?? -1];
     if (bundleOpen !== undefined && inThreads?.unread) {
       triage({ do: 'read' }, [id], { quietly: true, in: bundleOpen });
     }
@@ -419,11 +422,11 @@ export function Workbench({
   // The reader's actions stay the same while the selection moves, so a held key doesn't redraw them.
   const latestTriageShown = useLatest(triageShown);
   const { replyIn, replyTo, forwardOne } = composing;
-  // The reader's triage controls, where each place shows them, and on a phone Reply beside the
+  // The reader's triage controls, where each slot shows them, and on a phone Reply beside the
   // island's filing.
   const readerActions = useCallback(
-    ({ id, account, isFlagged, isUnread, conversation }: Acting, place: ActionsPlace) => {
-      const part = triageAt(place, isPhone);
+    ({ id, account, isFlagged, isUnread, conversation }: Acting, slot: ActionsSlot) => {
+      const part = triageAt(slot, isPhone);
       if (!part) return null;
       const triage = (
         <TriageActions
@@ -437,7 +440,7 @@ export function Workbench({
           part={part}
         />
       );
-      if (place !== 'island' || !conversation) return triage;
+      if (slot !== 'island' || !conversation) return triage;
       const [, reply] = composerCommands({
         write: undefined,
         reply: (all) => replyIn(conversation, all),
@@ -453,17 +456,17 @@ export function Workbench({
     },
     [folders, replyIn, isPhone, latestTriageShown],
   );
-  // The reader's place renders again only as the list or the conversation shown changes. A thread's
-  // place is in its bundle.
+  // The reader's position renders again only as the list or the conversation shown changes. A
+  // thread's position is in its bundle.
   const threadsCount = inBundle.bundle?.threads ?? 0;
-  const readerPlace = useCallback(
+  const readerPosition = useCallback(
     (shown: ConversationId) =>
       shown === thread ? (
-        <ReaderPlace at={threadAt + 1} of={threadsCount} />
+        <ReaderPosition at={threadAt + 1} of={threadsCount} />
       ) : (
-        <ReaderPlace at={placeOf(shown).at + 1} of={conversations?.length ?? 0} />
+        <ReaderPosition at={positionOf(shown).at + 1} of={conversations?.length ?? 0} />
       ),
-    [placeOf, conversations, thread, threadAt, threadsCount],
+    [positionOf, conversations, thread, threadAt, threadsCount],
   );
   // A message's source shows over everything, whichever message it is.
   const [source, setSource] = useState<Message>();
@@ -652,10 +655,10 @@ export function Workbench({
       const row =
         rowOf(id) ??
         (vacating?.row.id === id ? vacating.row : undefined) ??
-        inBundle.threads?.[inBundle.places.get(id) ?? -1];
+        inBundle.threads?.[inBundle.positions.get(id) ?? -1];
       return row && !isBundle(row) ? row : undefined;
     },
-    [rowOf, vacating, inBundle.threads, inBundle.places],
+    [rowOf, vacating, inBundle.threads, inBundle.positions],
   );
   // A thread open stands for the selection, so what acts on it acts on the thread.
   const pickedRows = useMemo(
@@ -698,7 +701,7 @@ export function Workbench({
       const row = inBundle.threads?.[threadAt + by];
       return row && (() => openThread(row.id));
     }
-    const { at, after } = placeOf(selection.active);
+    const { at, after } = positionOf(selection.active);
     const row = conversations?.[by > 0 ? after : at - 1];
     return row && (() => pick(row.id, 'only'));
   };
@@ -713,10 +716,10 @@ export function Workbench({
   // The registry is made anew each render, as the selection moves, but its commands keep their
   // identity while they look the same, so what draws them and the palette render only on a change.
   // On a phone the composer rises over everything, wherever it was begun.
-  const composerPlace: ComposerPlace | undefined =
+  const composerDock: ComposerDock | undefined =
     compose && (isPhone ? 'over' : isDocked(compose) ? 'docked' : 'filled');
   const { isOverReader, isBehindComposer, inView, openInView } = readerCover({
-    composer: composerPlace,
+    composer: composerDock,
     isReplyOnItsWay,
     open: opened,
   });
@@ -743,12 +746,12 @@ export function Workbench({
     clearSelection();
     setPhonePane('list');
   }, [isBundleGone, clearSelection]);
-  // A bundle's actions are its row's, where each place shows them, and in the island Archive leads.
-  const bundleActions = (place: ActionsPlace) => {
-    const part = triageAt(place, isPhone);
+  // A bundle's actions are its row's, where each slot shows them, and in the island Archive leads.
+  const bundleActions = (slot: ActionsSlot) => {
+    const part = triageAt(slot, isPhone);
     if (!part) return null;
     return (
-      <TriageActions commands={selectedCommands} part={part} isArchiveMain={place === 'island'} />
+      <TriageActions commands={selectedCommands} part={part} isArchiveMain={slot === 'island'} />
     );
   };
   const unsubscribe = useUnsubscribeCommand(openInView);
@@ -829,7 +832,7 @@ export function Workbench({
 
   const writing =
     compose &&
-    composerPlace &&
+    composerDock &&
     ({
       composer: (
         <Suspense
@@ -852,7 +855,7 @@ export function Workbench({
           />
         </Suspense>
       ),
-      place: composerPlace,
+      dock: composerDock,
     } as const);
 
   return (
@@ -946,7 +949,7 @@ export function Workbench({
                 }
                 rows={{
                   listKey: hashKey([view]),
-                  places,
+                  positions,
                   isUpdating: isFetching,
                   marks,
                   stamps: mixesAccounts ? stamps : undefined,
@@ -1007,7 +1010,7 @@ export function Workbench({
                   folders={folders}
                   upcoming={
                     thread === undefined
-                      ? neighbors(conversations, places, selected)
+                      ? neighbors(conversations, positions, selected)
                       : idsIn([inBundle.threads?.[threadAt + 1], inBundle.threads?.[threadAt - 1]])
                   }
                   bundle={
@@ -1026,7 +1029,7 @@ export function Workbench({
                   }
                   onShown={readMark.onShown}
                   actions={readerActions}
-                  place={readerPlace}
+                  position={readerPosition}
                   actionsFor={messageActions}
                   onMessageKey={runCommandKey}
                   writing={writing}

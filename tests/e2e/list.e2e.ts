@@ -46,7 +46,7 @@ test('a list dragged far down asks only for where it stops, and rows that go or 
   const length = async () =>
     Number(await list.getByRole('option').first().getAttribute('aria-setsize'));
   const before = await length();
-  // The places of the pages the list asks for, past its first.
+  // The positions of the pages the list asks for, past its first.
   const asked: number[] = [];
   page.on('request', (request) => {
     const payload = decodeURIComponent(request.url());
@@ -119,7 +119,7 @@ test('a list dragged far down asks only for where it stops, and rows that go or 
 test('Shift and an arrow key grow or shrink a selection at the end that moves, and End selects the last conversation once its page arrives', async () => {
   const { page, problems } = await open();
   const list = page.locator('[role="listbox"][aria-multiselectable]');
-  /** The rows selected and the one the list names as active, by their places in the list. */
+  /** The rows selected and the one the list names as active, by their positions in the list. */
   const state = () =>
     list.evaluate((list) => ({
       selected: Array.from(list.querySelectorAll('[role="option"][aria-selected="true"]'), (row) =>

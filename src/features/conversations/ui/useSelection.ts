@@ -1,11 +1,11 @@
 import { startTransition, useCallback, useMemo, useState } from 'react';
 import type { ConversationId, ListItem } from '../../mail/core/index.ts';
-import { idsIn, placesOf, type Listed } from '../core/pages.ts';
+import { idsIn, positionsOf, type Listed } from '../core/pages.ts';
 import {
   isSameSelection,
   NOTHING_SELECTED,
   pickedIn,
-  placeAmong,
+  positionAmong,
   select,
   selectOnly,
   type SelectBy,
@@ -14,7 +14,7 @@ import {
 } from '../core/selection.ts';
 import { useLatest } from '../../../shared/useLatest.ts';
 
-const NO_PLACES: ReadonlyMap<ConversationId, number> = new Map();
+const NO_POSITIONS: ReadonlyMap<ConversationId, number> = new Map();
 
 /**
  * The conversations a member has selected in a list, and whether they are picking several. One
@@ -34,25 +34,25 @@ export function useSelection(
   if (isPicking && selection.ids.length === 0) setPicking(false);
   const selected = !isPicking && selection.ids.length === 1 ? selection.ids[0] : undefined;
   // The conversation leaving the list, and where it was, until the selection has moved on from it.
-  // Meanwhile it stays picked, and the moves either side of it and the reader's place count from
+  // Meanwhile it stays picked, and the moves either side of it and the reader's position count from
   // where it was, so the commands and what shows them don't change in the frame that shows it gone.
   const [vacating, setVacating] = useState<Vacating<ListItem>>();
   // Where each fetched conversation lies, so finding one never reads the whole list.
-  const places = useMemo(
-    () => (conversations ? placesOf(conversations) : NO_PLACES),
+  const positions = useMemo(
+    () => (conversations ? positionsOf(conversations) : NO_POSITIONS),
     [conversations],
   );
   const rowOf = useCallback(
-    (id: ConversationId) => conversations?.[places.get(id) ?? -1],
-    [conversations, places],
+    (id: ConversationId) => conversations?.[positions.get(id) ?? -1],
+    [conversations, positions],
   );
-  const placeOf = useCallback(
-    (id: ConversationId | undefined) => placeAmong(places, vacating, id),
-    [places, vacating],
+  const positionOf = useCallback(
+    (id: ConversationId | undefined) => positionAmong(positions, vacating, id),
+    [positions, vacating],
   );
   const picked = useMemo(
-    () => pickedIn(conversations, places, selection.ids, vacating),
-    [conversations, places, selection.ids, vacating],
+    () => pickedIn(conversations, positions, selection.ids, vacating),
+    [conversations, positions, selection.ids, vacating],
   );
   // The selection and whether the member is picking as they are now, which a refused triage puts
   // back, and the list's order, read only by a pick that adds to the selection or extends it.
@@ -65,7 +65,7 @@ export function useSelection(
    * the frame that shows the archive doesn't wait for the next conversation to render.
    */
   const giveWay = (id: ConversationId): Selection => {
-    const at = places.get(id) ?? -1;
+    const at = positions.get(id) ?? -1;
     const leaving = conversations?.[at];
     if (!leaving) return selection;
     const next = conversations?.[at + 1] ?? conversations?.[at - 1];
@@ -142,9 +142,9 @@ export function useSelection(
     selected,
     isMany: selection.ids.length > 1,
     vacating,
-    places,
+    positions,
     rowOf,
-    placeOf,
+    positionOf,
     /** The rows the selection picks, in the list's order. */
     picked,
     giveWay,

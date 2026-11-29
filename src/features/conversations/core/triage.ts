@@ -45,8 +45,8 @@ export function rowChange(action: Action, view: View): RowChange | undefined {
 }
 
 /**
- * A list's rows after some of its conversations changed. Places not yet fetched stay as they are. A
- * bundle marked read or unread marks every thread its chips stand for.
+ * A list's rows after some of its conversations changed. Positions not yet fetched stay as they
+ * are. A bundle marked read or unread marks every thread its chips stand for.
  */
 export function changeRows<Row extends { id: ConversationId }>(
   rows: Listed<Row>,
@@ -65,8 +65,8 @@ export function changeRows<Row extends { id: ConversationId }>(
 /**
  * A list's rows with some conversations' earlier rows put back, as an Undo or a refusal shows them:
  * a row still listed takes its earlier self, and a row that left returns where the Mailroom lists
- * it, newest first, and by id, highest first, among rows of one date. Among places not yet fetched,
- * it returns just above the first row listed after it.
+ * it, newest first, and by id, highest first, among rows of one date. Among positions not yet
+ * fetched, it returns just above the first row listed after it.
  */
 export function putBack<Row extends { id: ConversationId; date: string }>(
   rows: Listed<Row>,

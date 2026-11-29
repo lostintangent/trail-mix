@@ -73,7 +73,10 @@ export function ListPane({
   viewIn: View['in'];
   /** Whether the list shows only the view's unread mail, and the conversation open. */
   isUnreadOnly: boolean;
-  /** The view's whole list, with places not yet fetched empty. Nothing until its first page arrives. */
+  /**
+   * The view's whole list, with positions not yet fetched empty. Nothing until its first page
+   * arrives.
+   */
   conversations: Listed<ListItem> | undefined;
   /** Everything else the list takes, which the pane hands it as it is. */
   rows: Omit<ComponentProps<typeof ConversationList>, 'label' | 'conversations'>;

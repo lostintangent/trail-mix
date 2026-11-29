@@ -35,7 +35,9 @@ import { ThreadSkeleton } from './skeletons.tsx';
 
 type BundleReaderProps = {
   bundle: BundleSummary;
-  /** Its threads, newest first, at their true count, with the places of those on their way empty. */
+  /**
+   * Its threads, newest first, at their true count, with the positions of those on their way empty.
+   */
   threads: Listed<ConversationSummary>;
   account: Account | undefined;
   /** What the reader scrolls, which the threads are drawn in as they come into sight. */
@@ -44,7 +46,7 @@ type BundleReaderProps = {
   onOpen: (id: ConversationId) => void;
   /** Says which threads are in sight, so the pages they lie on are fetched. */
   onShown: (first: number, last: number, selected: number) => void;
-  /** The place of the thread the member came back from, which the bundle opens with in sight. */
+  /** The position of the thread the member came back from, which the bundle opens with in sight. */
   from?: number;
 };
 
@@ -74,12 +76,12 @@ export function BundleReader({
   onShown,
   from,
 }: BundleReaderProps) {
-  // The bundle's head is the first place, so it scrolls away with the sheets under it.
+  // The bundle's head lies first, so it scrolls away with the sheets under it.
   const virtualizer = useVirtualizer({
     count: threads.length + 1,
     getScrollElement: () => scroller,
-    estimateSize: (place) => (place === 0 ? HEAD_HEIGHT : SHEET_HEIGHT),
-    getItemKey: (place) => (place === 0 ? 'head' : (threads[place - 1]?.id ?? place)),
+    estimateSize: (index) => (index === 0 ? HEAD_HEIGHT : SHEET_HEIGHT),
+    getItemKey: (index) => (index === 0 ? 'head' : (threads[index - 1]?.id ?? index)),
     overscan: AHEAD,
   });
   const cameFrom = useRef(from);
@@ -97,7 +99,7 @@ export function BundleReader({
   }, [first, last, onShown]);
   return (
     <div {...stylex.props(threadStyles.thread)}>
-      <div {...stylex.props(styles.places(virtualizer.getTotalSize()))}>
+      <div {...stylex.props(styles.canvas(virtualizer.getTotalSize()))}>
         {virtualizer.getVirtualItems().map(({ index, key, start }) => {
           const thread = threads[index - 1];
           return (
@@ -106,7 +108,7 @@ export function BundleReader({
               data-index={index}
               ref={virtualizer.measureElement}
               {...stylex.props(
-                styles.place,
+                styles.item,
                 styles.placed(start),
                 index > 0 && !thread && pendingStyles.late,
               )}
@@ -116,7 +118,7 @@ export function BundleReader({
               ) : thread ? (
                 <ThreadSheet thread={thread} onOpen={onOpen} />
               ) : (
-                <ThreadSkeleton place={index - 1} />
+                <ThreadSkeleton position={index - 1} />
               )}
             </div>
           );
@@ -329,9 +331,9 @@ const styles = stylex.create({
     alignSelf: 'start',
     marginBlock: `calc(${spacingVars['--spacing-1']} * -1)`,
   },
-  // The places the head and the sheets lie in, as tall as all of them, each drawn only in sight.
-  places: (height: number) => ({ position: 'relative', height }),
-  place: {
+  // What the head and the sheets lie on, as tall as all of them, each drawn only in sight.
+  canvas: (height: number) => ({ position: 'relative', height }),
+  item: {
     position: 'absolute',
     top: 0,
     insetInline: 0,

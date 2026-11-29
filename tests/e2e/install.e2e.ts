@@ -427,8 +427,8 @@ async function installed(options: BrowserContextOptions = SIZES.desktop) {
 }
 
 /**
- * Opens a row's conversation, by its place in the list or its subject, and waits for the reader to
- * show it, with its open message drawn. Returns its subject. The reader may already show another
+ * Opens a row's conversation, by its position in the list or its subject, and waits for the reader
+ * to show it, with its open message drawn. Returns its subject. The reader may already show another
  * conversation, as one the address opened.
  */
 async function openConversation(page: Page, row: number | RegExp): Promise<string> {

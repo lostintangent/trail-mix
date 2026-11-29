@@ -7,7 +7,7 @@ import type {
   Place,
 } from '../../mail/core/index.ts';
 import { bundleQuery } from '../../mailroom/client/index.ts';
-import { placesOf, type Listed } from '../core/pages.ts';
+import { positionsOf, type Listed } from '../core/pages.ts';
 import { useTriagedList } from './overlays.ts';
 import { useAround, usePages, type Show } from './useConversations.ts';
 
@@ -22,7 +22,7 @@ export type InBundle = {
   bundle: BundleSummary | undefined;
   threads: Listed<ConversationSummary> | undefined;
   /** Where each thread that has arrived lies among them. */
-  places: ReadonlyMap<string, number>;
+  positions: ReadonlyMap<string, number>;
   /** Says which threads the reader shows, or which lie beside the one open, so they are fetched. */
   show: Show;
   /** Whether a page the reader shows is on its way, which holds the threads as they were. */
@@ -44,14 +44,14 @@ function useBundle(id: BundleId | undefined): InBundle {
     enabled,
   });
   const threads = useTriagedList(id ?? NONE, enabled ? rows : undefined);
-  const places = useMemo(
-    () => (threads ? placesOf(threads) : new Map<string, number>()),
+  const positions = useMemo(
+    () => (threads ? positionsOf(threads) : new Map<string, number>()),
     [threads],
   );
   return {
     bundle: first.data?.bundle,
     threads,
-    places,
+    positions,
     show,
     isFetching,
     isPending: first.isPending,
@@ -86,7 +86,7 @@ export function useOpenThread(
   if (threadIn !== undefined && threadIn.bundle !== bundle) setThreadIn(undefined);
   const thread = threadIn?.bundle === bundle ? threadIn?.open : undefined;
   const inBundle = useBundle(bundle);
-  const threadAt = thread === undefined ? -1 : (inBundle.places.get(thread) ?? -1);
+  const threadAt = thread === undefined ? -1 : (inBundle.positions.get(thread) ?? -1);
   const threadRow = inBundle.threads?.[threadAt];
   // While a thread is open, the threads beside it are fetched at once, so J and K step on past its
   // page without waiting.
@@ -105,7 +105,7 @@ export function useOpenThread(
   }
   const around = useAround(
     seekingThread?.open,
-    inBundle.threads && inBundle.places,
+    inBundle.threads && inBundle.positions,
     inBundle.isFetching,
     bundleQuery(bundle ?? NONE, { around: seekingThread?.open ?? '' }),
   );
@@ -122,7 +122,7 @@ export function useOpenThread(
    */
   const giveThreadWay = (leaving: OpenThread, isPhone: boolean) => {
     const threads = inBundle.threads ?? [];
-    const at = inBundle.places.get(leaving.open) ?? -1;
+    const at = inBundle.positions.get(leaving.open) ?? -1;
     const next = threads[at + 1] ?? threads[at - 1];
     setThreadIn(next && !isPhone ? { bundle: leaving.bundle, open: next.id } : undefined);
     return () => setThreadIn(leaving);
@@ -137,7 +137,7 @@ export function useOpenThread(
     /** Where the thread last open in the bundle lies, which the bundle shows in sight. */
     cameFromAt:
       cameFrom !== undefined && cameFrom.bundle === bundle
-        ? inBundle.places.get(cameFrom.open)
+        ? inBundle.positions.get(cameFrom.open)
         : undefined,
     /** Whether the bundle waits for the page that holds the thread a place arrived naming. */
     awaitsThread: around.awaits,

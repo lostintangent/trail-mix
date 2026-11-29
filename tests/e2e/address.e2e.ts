@@ -104,8 +104,8 @@ test('a conversation deep in its list opens at its page, its row in sight, and J
     list.scrollTop = (list.scrollHeight * 66) / length();
   });
   await list.locator('[role="option"][aria-posinset="70"]').click();
-  const place = page.getByRole('toolbar', { name: 'Conversation' });
-  const at = (row: number) => place.getByText(new RegExp(`^${row} of \\d+$`));
+  const position = page.getByRole('toolbar', { name: 'Conversation' });
+  const at = (row: number) => position.getByText(new RegExp(`^${row} of \\d+$`));
   await at(70).waitFor();
   await page.waitForFunction((newest) => {
     const open = new URL(location.href).searchParams.get('open');

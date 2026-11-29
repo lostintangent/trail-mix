@@ -33,12 +33,12 @@ export interface Queries {
   accounts(): Promise<Account[]>;
   folders(): Promise<Folder[]>;
   /**
-   * A stretch of a view's list from its place `at`, with 0 the newest, and how long the list is,
+   * A stretch of a view's list from its position `at`, with 0 the newest, and how long the list is,
    * so any stretch of it can be asked for. A search's list holds the conversations that match. A
    * view of unread mail holds its unread rows, and the conversation or bundle `keep` names, which
    * the member has open, whether or not it is read. Asked `around` a row, it is the page holding
-   * that row, at a multiple of `PAGE_SIZE`, so the row's place is the page's `at` plus its index. A
-   * list that doesn't hold the row gives its first.
+   * that row, at a multiple of `PAGE_SIZE`, so the row's position is the page's `at` plus its
+   * index. A list that doesn't hold the row gives its first.
    */
   conversations(view: View, at?: PageAt, keep?: ConversationId): Promise<Page>;
   /** A stretch of a bundle's conversations, as `conversations` gives a view's. */
@@ -170,12 +170,14 @@ export interface Commands<F = File> {
 export type Unsubscribed = { taken: true } | { taken: false; reason: string };
 
 /**
- * One page of a list, newest first: its rows, the place of its first, with 0 the newest, and how
+ * One page of a list, newest first: its rows, the position of its first, with 0 the newest, and how
  * many rows the whole list holds. A row is a conversation, or in an Inbox view, a bundle.
  */
 export type Page<Item extends ListItem = ListItem> = { items: Item[]; at: number; total: number };
 
-/** Where a page of a list starts: at a place, with 0 the newest, or around a row the list holds. */
+/**
+ * Where a page of a list starts: at a position, with 0 the newest, or around a row the list holds.
+ */
 export type PageAt = number | { around: ListItem['id'] };
 
 /**
@@ -187,7 +189,10 @@ export type BundleScope = { bundle: BundleId; through: string };
 /** One page of a bundle's conversations, with the bundle's row while it holds any. */
 export type BundlePage = Page<ConversationSummary> & { bundle?: BundleSummary };
 
-/** How many conversations a page holds, but the list's last. A browser asks for pages from places this far apart. */
+/**
+ * How many conversations a page holds, but the list's last. A browser asks for pages from positions
+ * this far apart.
+ */
 export const PAGE_SIZE = 50;
 
 /** The most conversations a search as it is typed lists: its newest that match. */

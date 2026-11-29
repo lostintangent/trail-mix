@@ -64,12 +64,15 @@ async function centerOf(page: Page, at: number) {
 }
 
 const row = (page: Page, subject: RegExp) => page.getByRole('option').filter({ hasText: subject });
-/** The row at a place in the list, counting from 1. */
-const at = (page: Page, place: number) => page.locator(`[role="option"][aria-posinset="${place}"]`);
-const summaryAt = (page: Page, place: number) =>
+/** The row at a position in the list, counting from 1. */
+const at = (page: Page, position: number) =>
+  page.locator(`[role="option"][aria-posinset="${position}"]`);
+const summaryAt = (page: Page, position: number) =>
   Promise.all(
     [2, 3].map((line) =>
-      at(page, place).locator(`:scope > span:nth-child(2) > span:nth-child(${line})`).textContent(),
+      at(page, position)
+        .locator(`:scope > span:nth-child(2) > span:nth-child(${line})`)
+        .textContent(),
     ),
   );
 const listedSummary = (page: Page, [subject, preview]: (string | null)[]) =>
@@ -79,10 +82,10 @@ const listedSummary = (page: Page, [subject, preview]: (string | null)[]) =>
     .filter({ hasText: preview ?? '' });
 /**
  * A row's text, less its read mark. The demo repeats stories, even within the rows on screen, but
- * never two alike in a row, so a row is known by its place and its text.
+ * never two alike in a row, so a row is known by its position and its text.
  */
-const textAt = async (page: Page, place: number) =>
-  (await at(page, place).textContent())?.replace('Unread', '');
+const textAt = async (page: Page, position: number) =>
+  (await at(page, position).textContent())?.replace('Unread', '');
 /** The reader bar's buttons for the open conversation. */
 const bar = (page: Page) => page.getByRole('toolbar', { name: 'Conversation' });
 /** The toast's Undo. Its name is exact, since a folded message's preview can mention undoing. */
@@ -147,9 +150,9 @@ test('archiving shows at once, reaches another open browser, and Undo brings it 
   const subject = /Invoice for October/;
   // The header's controls act on the one J opens from the row above, a repository's bundle, once
   // its threads show.
-  const place = Number(await row(here, subject).getAttribute('aria-posinset'));
-  const above = await textAt(here, place - 1);
-  await at(here, place - 1).click();
+  const position = Number(await row(here, subject).getAttribute('aria-posinset'));
+  const above = await textAt(here, position - 1);
+  await at(here, position - 1).click();
   await shownSubject(here);
   await reader(here).locator('[data-index]').first().waitFor();
   await here.keyboard.press('j');
@@ -159,7 +162,7 @@ test('archiving shows at once, reaches another open browser, and Undo brings it 
   const commands = await hold(here, (request) => request.method() === 'POST');
   expect(await msUntilGone(here, 'Archive', 'Invoice for October')).toBeLessThan(50);
   await commands.release();
-  await expect(textAt(here, place - 1)).resolves.toBe(above);
+  await expect(textAt(here, position - 1)).resolves.toBe(above);
   await row(there, subject).waitFor({ state: 'detached', timeout: ELSEWHERE_MS });
 
   await undoButton(here).click();
@@ -187,7 +190,7 @@ test('what carries out a triage, failing to load ahead as it does offline, throw
   await row(here, subject).waitFor({ timeout: 1_000 });
 });
 
-test('the frame that shows a conversation archived from the reader bar keeps its place, its moves and its actions', async () => {
+test('the frame that shows a conversation archived from the reader bar keeps its position, its moves and its actions', async () => {
   const page = await inbox();
   // The second row, since the third and fourth are the demo's GitHub bundles, whose bar is the
   // repository's.
@@ -195,13 +198,13 @@ test('the frame that shows a conversation archived from the reader bar keeps its
   const archived = await shownSubject(page);
   const second = await textAt(page, 2);
   await bar(page).getByRole('button', { name: 'Archive' }).waitFor();
-  // Every state of the reader's place and the bar's buttons, as each change to them lands, from
+  // Every state of the reader's position and the bar's buttons, as each change to them lands, from
   // the click until the reader shows the next conversation. Until a row is selected again, it is
   // what the click's frame shows.
   const states = await page.evaluate(
     (archived) =>
       new Promise<
-        { title: string; place?: string; previous?: boolean; archive: boolean; moved: boolean }[]
+        { title: string; position?: string; previous?: boolean; archive: boolean; moved: boolean }[]
       >((resolve) => {
         const reader = document.querySelector('section[aria-label="Reader"]')!;
         const header = document.querySelector('[role="toolbar"][aria-label="Conversation"]')!;
@@ -213,7 +216,7 @@ test('the frame that shows a conversation archived from the reader bar keeps its
           const previous = header.querySelector('button[aria-label="Previous conversation"]');
           return {
             title: reader.querySelector('h1')?.textContent ?? '',
-            place: [...header.querySelectorAll('span')]
+            position: [...header.querySelectorAll('span')]
               .map(({ textContent }) => textContent ?? '')
               .find((text) => /^\d+ of \d+\+?$/.test(text)),
             previous: isEnabled(previous),
@@ -243,9 +246,9 @@ test('the frame that shows a conversation archived from the reader bar keeps its
   );
   const shownGone = states.filter(({ moved }) => !moved);
   expect(shownGone.length).toBeGreaterThan(0);
-  for (const { title, place, previous, archive } of shownGone) {
+  for (const { title, position, previous, archive } of shownGone) {
     expect(title).toBe(archived);
-    expect(place).toMatch(/^2 of /);
+    expect(position).toMatch(/^2 of /);
     expect(previous).toBe(true);
     expect(archive).toBe(true);
   }
@@ -392,7 +395,7 @@ test('#, Delete and Backspace delete the open conversation or the whole selectio
   }
 
   const options = here.getByRole('option');
-  const picked = await Promise.all([5, 6, 7].map((place) => summaryAt(here, place)));
+  const picked = await Promise.all([5, 6, 7].map((position) => summaryAt(here, position)));
   await options.nth(4).click();
   await options.nth(6).click({ modifiers: ['Shift'] });
   await options.nth(5).click({ modifiers: ['ControlOrMeta'] });
@@ -483,7 +486,8 @@ test('Delete and Backspace stay in the search field and palette while typing', a
   await here.keyboard.press('Escape');
 
   // A docked reply leaves the conversation's commands available, but its editor keeps its own keys.
-  // Known by its subject, since a GitHub bundle, which has no Reply, can sit at any place near the top.
+  // Known by its subject, since a GitHub bundle, which has no Reply, can sit at any position near
+  // the top.
   const original = row(here, /Lunch Thursday/);
   await original.click();
   await shownSubject(here);
@@ -514,26 +518,26 @@ test('straight after Z, a conversation opens with its messages, under the refs U
   });
   // The first conversation on screen with an earlier message, which lies folded. A picked row's
   // subject shows before its messages arrive, so each is judged once its newest message shows.
-  let place = 0;
+  let position = 0;
   do {
-    place += 1;
-    if (place > 10) throw new Error('No conversation on screen has an earlier message.');
-    await at(here, place).click();
+    position += 1;
+    if (position > 10) throw new Error('No conversation on screen has an earlier message.');
+    await at(here, position).click();
     await shownSubject(here);
     await bodiesShown(here, 1, ELSEWHERE_MS);
   } while ((await folded.count()) === 0);
-  const [conversation, below] = [await textAt(here, place), await textAt(here, place + 1)];
+  const [conversation, below] = [await textAt(here, position), await textAt(here, position + 1)];
 
   // The browser hears of the moves only from the Mailroom's answers to its own commands.
   const refetches = await hold(here, (request) => request.url().includes('%22conversation%22'));
   await here.keyboard.press('e');
-  await until(async () => (await textAt(here, place)) === below, 1_000);
+  await until(async () => (await textAt(here, position)) === below, 1_000);
   await undoButton(here).waitFor();
   // Undo is held, so the conversation opens while its messages are still in Archive.
   const commands = await hold(here, (request) => request.method() === 'POST');
   await here.keyboard.press('z');
-  await until(async () => (await textAt(here, place)) === conversation, 1_000);
-  await at(here, place).click();
+  await until(async () => (await textAt(here, position)) === conversation, 1_000);
+  await at(here, position).click();
   // Until the reader shows the picked conversation, it shows the one that took its place.
   await shownSubject(here);
   await bodiesShown(here, 1, ELSEWHERE_MS);

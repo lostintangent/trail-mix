@@ -68,7 +68,7 @@ export function BundleSkeleton({ repository }: { repository?: string }) {
           </span>
         </div>
         {[0, 1, 2].map((sheet) => (
-          <ThreadSkeleton key={sheet} place={sheet} />
+          <ThreadSkeleton key={sheet} position={sheet} />
         ))}
       </Pending>
     </div>
@@ -76,24 +76,24 @@ export function BundleSkeleton({ repository }: { repository?: string }) {
 }
 
 /**
- * A thread of a bundle on its way, as a sheet in its shape, its title as long as the place it
- * stands in gives it.
+ * A thread of a bundle on its way, as a sheet in its shape, its title as long as its position
+ * gives it.
  */
-export function ThreadSkeleton({ place }: { place: number }) {
+export function ThreadSkeleton({ position }: { position: number }) {
   return (
     <div {...stylex.props(sheetStyles.sheet, issueStyles.sheet)}>
-      <Skeleton width="18px" height="18px" radius="rounded" index={place + 2} />
+      <Skeleton width="18px" height="18px" radius="rounded" index={position + 2} />
       <div {...stylex.props(issueStyles.head, issueStyles.title)}>
         <TextSkeleton
-          width={ISSUE_WIDTHS[place % ISSUE_WIDTHS.length] ?? '62%'}
-          index={place + 2}
+          width={ISSUE_WIDTHS[position % ISSUE_WIDTHS.length] ?? '62%'}
+          index={position + 2}
         />
       </div>
       <div {...stylex.props(issueStyles.under, issueStyles.facts, styles.facts)}>
-        <Skeleton width="30%" height="100%" radius="rounded" index={place + 3} />
+        <Skeleton width="30%" height="100%" radius="rounded" index={position + 3} />
       </div>
       <div {...stylex.props(issueStyles.under, issueStyles.act)}>
-        <TextSkeleton width="80%" index={place + 3} />
+        <TextSkeleton width="80%" index={position + 3} />
       </div>
     </div>
   );

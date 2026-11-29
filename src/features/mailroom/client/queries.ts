@@ -23,8 +23,8 @@ export const keys = {
   outbox: ['outbox'],
   /** Under this device, so an erase, which makes the Mailroom anew, asks again. */
   notified: (endpoint: string | undefined) => ['this-device', endpoint ?? null] as const,
-  // A view's list, under which each of its pages is kept by the place it starts at, or by the row
-  // it was asked for around.
+  // A view's list, under which each of its pages is kept by the position it starts at, or by the
+  // row it was asked for around.
   conversations: (view: View) => ['conversations', view] as const,
   page: (view: View, at: PageAt) => ['conversations', view, at] as const,
   // A bundle's threads, under which each of its pages is kept as a view's are.
@@ -121,10 +121,10 @@ export const outboxQuery = queryOptions({
 });
 
 /**
- * The page of a view's list from its place `at`, or the one holding a row, newest first, with how
- * long the list is. A list of unread mail also holds the conversation or bundle `keep` names, which
- * the member has open. The page is kept under the view's key alone, whatever it kept, since keeping
- * changes only that row.
+ * The page of a view's list from its position `at`, or the one holding a row, newest first, with
+ * how long the list is. A list of unread mail also holds the conversation or bundle `keep` names,
+ * which the member has open. The page is kept under the view's key alone, whatever it kept, since
+ * keeping changes only that row.
  */
 export const conversationsQuery = (view: View, at: PageAt = 0, keep?: ConversationId) =>
   queryOptions({
@@ -133,8 +133,8 @@ export const conversationsQuery = (view: View, at: PageAt = 0, keep?: Conversati
   });
 
 /**
- * A page of a bundle's threads, newest first, from the place `at` or the one holding a thread, with
- * the bundle's row.
+ * A page of a bundle's threads, newest first, from the position `at` or the one holding a thread,
+ * with the bundle's row.
  */
 export const bundleQuery = (id: BundleId, at: PageAt = 0) =>
   queryOptions({ queryKey: keys.bundlePage(id, at), queryFn: () => mailroom.bundle(id, at) });
