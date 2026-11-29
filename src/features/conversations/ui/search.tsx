@@ -34,11 +34,11 @@ import {
   shortcutLabel,
   type PaletteKeys,
 } from '../../commands/index.ts';
+import { preloadable } from '../../../shared/preloadable.ts';
 import { useMediaQuery } from '../../../shared/useMediaQuery.ts';
 import { whenIdle } from '../../../shared/whenIdle.ts';
 import { highlight, marksOf, type Marks, type View } from '../../mail/core/index.ts';
 import { conversationsQuery } from '../../mailroom/client/index.ts';
-import type { SearchScopeProps } from './SearchScope.tsx';
 
 /** What the search field shows, and where what the member types goes. */
 type SearchState = { text: string; onSearch: (text: string) => void };
@@ -161,7 +161,7 @@ export function SearchField({ isCompact = false }: { isCompact?: boolean }) {
             aria-activedescendant={isOpen ? active : undefined}
             onChange={(event) => onSearch(event.target.value)}
             onFocus={() => {
-              void loadScope().catch(() => {});
+              void preloadScope();
               void preloadCommandMatches();
             }}
             enterKeyHint="search"
@@ -205,18 +205,10 @@ export function SearchField({ isCompact = false }: { isCompact?: boolean }) {
   );
 }
 
-type ScopeModule = typeof import('./SearchScope.tsx');
-let scopeModule: ScopeModule | undefined;
-const loadScope = async () => (scopeModule ??= await import('./SearchScope.tsx'));
-
-/** What a search looked through, once its line has loaded. The field asks for it on focus. */
-export function SearchScope(props: SearchScopeProps) {
-  const [module, setModule] = useState(scopeModule);
-  useEffect(() => {
-    if (!module) void loadScope().then(setModule, () => {});
-  }, [module]);
-  return module ? <module.SearchScope {...props} /> : null;
-}
+/** What a search looked through, which the field loads ahead on focus. */
+export const { Component: SearchScope, preload: preloadScope } = preloadable(
+  async () => (await import('./SearchScope.tsx')).SearchScope,
+);
 
 /** Text with what a search matched marked with the highlighter. */
 export function Marked({ text, marks }: { text: string; marks: Marks }) {

@@ -913,12 +913,14 @@ export function Workbench({
                   <>
                     {!isFieldInSidebar && SEARCH_FIELD}
                     {view.in === 'search' && (
-                      <SearchScope
-                        isFullText={view.fullText === true}
-                        isSearching={isFetching}
-                        isLimited={(conversations?.length ?? 0) >= MATCHES_LISTED}
-                        onSearchBodies={searchBodies}
-                      />
+                      <Suspense>
+                        <SearchScope
+                          isFullText={view.fullText === true}
+                          isSearching={isFetching}
+                          isLimited={(conversations?.length ?? 0) >= MATCHES_LISTED}
+                          onSearchBodies={searchBodies}
+                        />
+                      </Suspense>
                     )}
                   </>
                 }

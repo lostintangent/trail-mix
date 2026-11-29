@@ -5,7 +5,7 @@ import * as stylex from '@stylexjs/stylex';
 import { media, tm } from '../../../app/theme/tokens.stylex.ts';
 import { MATCHES_LISTED } from '../../mailroom/client/index.ts';
 
-export type SearchScopeProps = {
+type SearchScopeProps = {
   isFullText: boolean;
   isSearching: boolean;
   /** Whether more conversations match than a search lists, so it lists only the newest. */
