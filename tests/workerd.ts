@@ -3,6 +3,7 @@ import { mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import shellConfig from '../wrangler.jsonc';
+import { tether, WATCHDOG } from './tether.ts';
 
 const shell = shellConfig as { compatibility_date: string; compatibility_flags: string[] };
 
@@ -42,7 +43,8 @@ export async function startWorker(
   // Node starts workerd, because Miniflare cannot reach it under Bun (oven-sh/bun#39247). A shell
   // that exits at once starts Node, so the Worker runs on its own: when a test times out, Bun ends
   // the processes its tests and hooks started, and a Worker started from a hook would go with it.
-  // Everything stays in the shell's process group, which `stop` ends.
+  // Everything stays in the shell's process group, which `stop` ends, and which its tether ends
+  // once this process does.
   //
   // Node runs Wrangler's dev server as `wrangler dev` does, except that it watches nothing: `wrangler
   // dev` restarts workerd when any file the Worker bundles is written, and that resets every request
@@ -60,12 +62,15 @@ export async function startWorker(
     },
   };
   const wrangler = join(import.meta.dir, '../node_modules/wrangler/wrangler-dist/cli.js');
+  const tied = tether();
   const workerd = spawn(
     '/bin/sh',
     [
       '-c',
-      '"$@" &',
+      // Node runs in the background with the watchdog, and when Node ends, so does the group.
+      `${WATCHDOG} { "$@"; kill -s KILL 0; } 3<&- &`,
       'sh',
+      scratch,
       'node',
       '--input-type=module',
       '--eval',
@@ -75,7 +80,7 @@ export async function startWorker(
     {
       cwd: scratch,
       detached: true,
-      stdio: ['ignore', written, written],
+      stdio: ['ignore', written, written, tied.fd],
       env: {
         ...process.env,
         // Where it listens is said at `info`.
@@ -97,13 +102,7 @@ export async function startWorker(
   const following = logs ? follow(output) : undefined;
   const stop = () => {
     following?.stop();
-    if (workerd.pid) {
-      try {
-        process.kill(-workerd.pid, 'SIGKILL');
-      } catch {
-        // Already gone.
-      }
-    }
+    tied.end(workerd.pid);
     rmSync(scratch, { recursive: true, force: true });
   };
   try {

@@ -10,6 +10,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
+import { tether, WATCHDOG } from '../tether.ts';
 
 const ROOT = join(import.meta.dir, '../..');
 
@@ -17,6 +18,8 @@ export type Preview = {
   url: string;
   /** Where it keeps its storage, each Durable Object's database among it, until it stops. */
   state: string;
+  /** The process group of everything it started, workerd among them. */
+  group: number;
   stop: () => Promise<void>;
   /** The last lines the app printed, the Worker's own logs and errors among them. */
   log: () => string;
@@ -62,12 +65,27 @@ export async function startPreview(
   const restoreVars = writeVars(build, build === BUILDS.app ? { ...exampleVars(), ...vars } : vars);
   const restoreBuild = pointAt(build);
   const state = mkdtempSync(join(tmpdir(), 'trail-mix-preview-'));
+  const tied = tether();
+  // A shell starts the watchdog and then becomes `vite preview`, in a process group of its own,
+  // which the preview's workerd joins.
   const server = Bun.spawn(
-    ['node', 'node_modules/vite/bin/vite.js', 'preview', '--port', '0', '--strictPort'],
+    [
+      '/bin/sh',
+      '-c',
+      `${WATCHDOG} exec "$@" 3<&-`,
+      'sh',
+      state,
+      'node',
+      'node_modules/vite/bin/vite.js',
+      'preview',
+      '--port',
+      '0',
+      '--strictPort',
+    ],
     {
       cwd: ROOT,
-      stdout: 'pipe',
-      stderr: 'pipe',
+      detached: true,
+      stdio: ['ignore', 'pipe', 'pipe', tied.fd],
       env: {
         ...process.env,
         // Vite colors its output whenever `CI` is set, which would break the address up with escapes.
@@ -89,7 +107,7 @@ export async function startPreview(
     if (isStopped) return;
     isStopped = true;
     try {
-      server.kill();
+      tied.end(server.pid);
       await server.exited;
       restoreVars();
       restoreBuild();
@@ -105,6 +123,7 @@ export async function startPreview(
   return {
     url,
     state,
+    group: server.pid,
     stop,
     log: () => kept.join('\n'),
   };

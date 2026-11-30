@@ -198,6 +198,7 @@ tests/
   mail-server/         server.ts starts and stops the native test mail server
   mail-check/          the mail check: check.ts, and worker.ts, the Durable Object it runs in
   workerd.ts           runs a Worker on the local Workers runtime, for the mail check and tests
+  tether.ts            ends a test Worker or preview with the process that started it
 public/                the manifest, favicon.svg and the icons made from it, served as they are
 .github/workflows/     ci.yml and deploy.yml
 .github/actions/       kept-packages, which installs a job's system packages from those kept for its runner image
@@ -263,6 +264,7 @@ Tests concentrate where a defect spreads.
 - The Mailroom's own tests run it on workerd through `mailroom/server/test-worker.ts`, which names the member by the request's path in place of sign-in and lets a test look inside. The production Worker serves none of it.
 - `tests/workerd.ts` starts each test Worker through Wrangler's `unstable_startWorker` with watching off, not through `wrangler dev`, which restarts workerd whenever a file the Worker bundles is written and so resets every request in flight. Only the API can turn watching off.
 - Never pick a port for a test Worker or a preview, since one found free beforehand can be taken before it is bound. `tests/workerd.ts` asks Wrangler for port 0, so it binds each test Worker's ports, its inspector's included, and reads the address back from what Wrangler prints. In `tests/e2e/preview.ts`, `vite preview` binds its own port, each preview keeps its storage in a fresh folder, and none has an inspector, whose port the Cloudflare plugin picks before binding it.
+- A test Worker or preview ends with the process that started it, however that process ends, so a runner killed outright leaves nothing answering on a port another project's tests then reach. Each runs in a process group of its own, with a watchdog that holds the read end of a pipe whose write end only that process holds, and that ends the group and removes its folder once the pipe closes. A Worker started from a hook still outlives a test's timeout. `tests/tether.mail.test.ts` kills a process that started both and finds them gone.
 - A test earns its place by catching a defect someone can name. Tests that restate the implementation, check constants or defaults, or mock Trail Mix's own modules are removed in review. Fakes stand in only for things outside Trail Mix.
 
 ### Performance budgets
