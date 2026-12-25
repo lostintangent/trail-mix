@@ -89,7 +89,8 @@ About 2 minutes, once for your whole deployment. Trail Mix's iPhone app signs in
 
 1. Open **Zero Trust → Access controls → Applications**, select the three dots beside Trail Mix and choose **Edit**.
 2. On **Advanced settings**, turn on **Managed OAuth** and set:
-   - **Allowed redirect URIs:** only `mx.trl.trailmix:/oauth/callback`, with localhost and loopback clients left off
+   - **Allowed redirect URIs:** only `mx.trl.trailmix:/oauth/callback`
+   - **Allow localhost clients** and **Allow loopback clients** (`allow_any_on_localhost` and `allow_any_on_loopback` in the API): both off, since Cloudflare may turn them on with Managed OAuth, and either lets any program on a member's computer sign in as them
    - **Access token lifetime:** 15 minutes
    - **Grant session duration:** 30 days, so the app asks for a code about once a month, as a browser does
 3. Select **Save**.
