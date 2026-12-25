@@ -6,7 +6,6 @@ import {
   mailroom,
   outboxQuery,
   untilAnswered,
-  whatFailed,
   type LastSave,
 } from '../../mailroom/client/index.ts';
 import type { Leaving } from '../core/leaving.ts';
@@ -32,7 +31,7 @@ import { undo } from './undo.ts';
 export async function handOff(queryClient: QueryClient, press: Press, signal: AbortSignal) {
   let last: MessageRef | LastSave;
   try {
-    last = await press.last(signal, (error) => unreached(press.id, whatFailed(error)));
+    last = await press.last(signal, (error) => unreached(press.id, error));
   } catch (error) {
     if (!signal.aborted) fail(press, error);
     return;
@@ -63,7 +62,7 @@ async function ask(
         signal.throwIfAborted();
         return mailroom.send(last, press.at, Math.max(0, Date.now() - press.pressedAt), press.id);
       },
-      { signal, onUnreached: (error) => unreached(press.id, whatFailed(error)) },
+      { signal, onUnreached: (error) => unreached(press.id, error) },
     );
   } catch (error) {
     const hand = askedFor(press.id)?.hand.is;

@@ -74,20 +74,22 @@ test('a failure shows the server’s reason, and whether it will try again on it
 test('a press the Mailroom can’t be reached for says why, and offers Undo while its window is open', () => {
   const waiting = standingOfWait(new Date(closes).toISOString(), closes, at(8));
   expect(standingOfPress(waiting, undefined)).toEqual({ is: 'counting', seconds: 2 });
-  const unreached = standingOfPress(waiting, 'This device is offline.');
-  expect(unreached).toEqual({ is: 'unreached', error: 'This device is offline.', isWaiting: true });
+  const offline = { error: 'This device is offline.', isLapsed: false };
+  const unreached = standingOfPress(waiting, offline);
+  expect(unreached).toEqual({ is: 'unreached', ...offline, isWaiting: true });
   expect(isUndoable(unreached)).toBe(true);
   // Airmail stays, and stands still, since nothing is on its way.
   expect(isLeaving(unreached)).toBe(true);
   expect(isOnItsWay(unreached)).toBe(false);
 
-  const closed = standingOfPress(
-    standingOfWait(new Date(closes).toISOString(), closes, at(12)),
-    'No answer came: Load failed',
-  );
+  const closed = standingOfPress(standingOfWait(new Date(closes).toISOString(), closes, at(12)), {
+    error: 'No answer came: Load failed',
+    isLapsed: false,
+  });
   expect(closed).toEqual({
     is: 'unreached',
     error: 'No answer came: Load failed.',
+    isLapsed: false,
     isWaiting: false,
   });
   expect(isUndoable(closed)).toBe(false);

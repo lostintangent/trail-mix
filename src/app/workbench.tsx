@@ -33,6 +33,7 @@ import {
   foldersQuery,
   outboxQuery,
   useHints,
+  useLapse,
 } from '../features/mailroom/client/index.ts';
 import {
   notificationCommands,
@@ -46,6 +47,7 @@ import { useHeldWhile } from '../shared/useHeldWhile.ts';
 import { Workbench, type SettingsAt } from '../features/workbench/index.ts';
 import { preloadable } from '../shared/preloadable.ts';
 import { useHasMail } from './hasMail.ts';
+import { preloadLapseToast, signInCommands, useLapseToast } from './lapse.ts';
 import { AppTheme } from './theme/AppTheme.tsx';
 import { tm } from './theme/tokens.stylex.ts';
 import { trailMixTheme } from './theme/built/trail-mix.js';
@@ -88,6 +90,7 @@ function App() {
   // The hint socket is open on the first-run screen too, so an account added on another device
   // shows here.
   useHints();
+  const isLapsed = useLapse() !== undefined;
   const accounts = useQuery(accountsQuery);
   const isUnreached = accounts.data === undefined && accounts.isError;
   // Saying so may wait for its code, as when the network went before the page was idle, so the
@@ -98,6 +101,7 @@ function App() {
   const hasMail = useHasMail(accounts.data);
   useEffect(() => whenIdle(preloadUnreachable), []);
   useEffect(() => whenIdle(preloadSettings), []);
+  useEffect(() => whenIdle(preloadLapseToast), []);
   const settings = useCallback(
     (at: SettingsAt | undefined) => (
       <Suspense>
@@ -108,10 +112,11 @@ function App() {
   );
   const extraCommands = useCallback(
     (openSettings: (at?: SettingsAt) => void) => [
+      ...signInCommands(isLapsed),
       ...notificationCommands(notifications),
       ...accentCommands(accent, setAccent, () => openSettings('accent')),
     ],
-    [notifications, accent, setAccent],
+    [isLapsed, notifications, accent, setAccent],
   );
   const screen = saysUnreached ? (
     <Unreachable failed={accounts.error} />
@@ -207,6 +212,7 @@ function Desk({
 }) {
   const { place, changePlace, goBack } = usePlace();
   const { view } = place;
+  useLapseToast();
   // A tapped notification brought this Trail Mix forward, to open its conversation.
   useNotificationOpenings(
     useCallback((address: string) => changePlace(placeAt(address), 'push'), [changePlace]),

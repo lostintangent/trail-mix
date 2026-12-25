@@ -10,7 +10,17 @@ import {
 import { VisuallyHidden } from '@astryxdesign/core/VisuallyHidden';
 import * as stylex from '@stylexjs/stylex';
 import { useQuery } from '@tanstack/react-query';
-import { Check, CircleAlert, Clock, CloudOff, Send, Undo2, X, type LucideIcon } from 'lucide-react';
+import {
+  Check,
+  CircleAlert,
+  Clock,
+  CloudOff,
+  LogIn,
+  Send,
+  Undo2,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 import { useEffect, useEffectEvent } from 'react';
 import { tooltipOf, UNDO_COMMAND, useCommands } from '../../commands/index.ts';
 import type { Address } from '../../mail/core/index.ts';
@@ -166,10 +176,13 @@ export const said = (standing: Standing, who: string) =>
       }),
       failed: ({ error }) => ({ icon: CircleAlert, text: `Couldn’t send to ${who}. ${error}` }),
       undone: () => ({ icon: Undo2, text: `Undone. Nothing was sent to ${who}.` }),
-      unreached: ({ error }) => ({
-        icon: CloudOff,
-        text: `Can’t reach Trail Mix to send to ${who}. ${error} Trying again.`,
-      }),
+      unreached: ({ error, isLapsed }) =>
+        isLapsed
+          ? { icon: LogIn, text: `Sending to ${who} once you’re signed in again.` }
+          : {
+              icon: CloudOff,
+              text: `Can’t reach Trail Mix to send to ${who}. ${error} Trying again.`,
+            },
     },
     standing,
   );

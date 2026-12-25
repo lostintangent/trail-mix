@@ -22,10 +22,16 @@ export type Standing =
   /** It left the Outbox before its time, so someone undid it. */
   | { is: 'undone' }
   /**
-   * This device has yet to hand it to the Mailroom, which it couldn't reach for what `error` says,
-   * and keeps trying. Its window, or its wait for a later time, may still be open here.
+   * This device has yet to hand it to the Mailroom, and keeps trying. Its window, or its wait for a
+   * later time, may still be open here.
    */
-  | { is: 'unreached'; error: string; isWaiting: boolean };
+  | ({ is: 'unreached'; isWaiting: boolean } & Unreached);
+
+/**
+ * Why this device couldn't hand a press to the Mailroom: what failed last, and whether that was the
+ * member's sign-in to Trail Mix lapsing, which only signing in again ends.
+ */
+export type Unreached = { error: string; isLapsed: boolean };
 
 /** Something for every way a send can stand, from what that standing holds. */
 export type ByStanding<T> = {
@@ -121,10 +127,10 @@ export function standingOfFollowed(
  * asking again has failed for a while, and then unreached, for what failed last, until an ask
  * lands. Only a press the Mailroom hasn't shown in its Outbox.
  */
-export function standingOfPress(standing: Standing, unreached: string | undefined): Standing {
+export function standingOfPress(standing: Standing, unreached: Unreached | undefined): Standing {
   if (unreached === undefined) return standing;
-  const error = /[.!?…]$/.test(unreached) ? unreached : `${unreached}.`;
-  return { is: 'unreached', error, isWaiting: isUndoable(standing) };
+  const error = /[.!?…]$/.test(unreached.error) ? unreached.error : `${unreached.error}.`;
+  return { is: 'unreached', error, isLapsed: unreached.isLapsed, isWaiting: isUndoable(standing) };
 }
 
 /**

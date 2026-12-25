@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { reasonOf } from '../../../shared/reasons.ts';
 import type { MessageRef, Outgoing } from '../../mail/core/index.ts';
-import { mailroom, outboxQuery, untilAnswered, whatFailed } from '../../mailroom/client/index.ts';
+import { mailroom, outboxQuery, untilAnswered } from '../../mailroom/client/index.ts';
 import { askedFor, closesFor, handed, pressOf, unreached, type Hand } from './asked.ts';
 
 // Undo for the sends this device asked for, which only a send's line and its toast offer, so it
@@ -51,7 +51,7 @@ async function stop(
   let draft: MessageRef | undefined;
   try {
     draft = await untilAnswered(() => mailroom.cancelSend(id), {
-      onUnreached: (error) => unreached(id, whatFailed(error)),
+      onUnreached: (error) => unreached(id, error),
     });
   } catch (error) {
     settle();

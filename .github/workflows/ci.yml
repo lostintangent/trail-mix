@@ -252,6 +252,12 @@ jobs:
           E2E_ENGINE: webkit
           E2E_SIZE: phone
 
+      # A lapsed sign-in, whose window to sign in again opens, lands and closes as Safari's do.
+      - name: A lapsed sign-in in WebKit
+        run: bun test ./tests/e2e/lapse.e2e.ts
+        env:
+          E2E_ENGINE: webkit
+
   # Mail I/O against the native test mail server: the server's own tests, and the mail check
   # running in a Durable Object on workerd.
   mail:

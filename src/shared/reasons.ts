@@ -10,6 +10,8 @@ export function reasonOf(
   if (isUnreached(error)) {
     return isOnline ? 'Trail Mix couldn’t reach its server.' : 'This device is offline.';
   }
+  // Access answered in the server's place, with words of its own that say nothing to the member.
+  if (isLapsed(error)) return 'The sign-in has lapsed.';
   const reason = error instanceof Error ? error.message.trim() : '';
   if (!reason) return 'The mail server gave no reason.';
   return /[.!?]$/.test(reason) ? reason : `${reason}.`;

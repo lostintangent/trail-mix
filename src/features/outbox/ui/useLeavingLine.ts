@@ -46,9 +46,11 @@ const SAID: ByStanding<{ said: string; reason?: string }> = {
   retrying: ({ error }) => ({ said: 'Not sent yet', reason: `${error} Trying again.` }),
   failed: ({ error }) => ({ said: 'Couldn’t send', reason: error }),
   undone: () => ({ said: 'Undone' }),
-  unreached: ({ error }) => ({
+  unreached: ({ error, isLapsed }) => ({
     said: 'Not sent yet',
-    reason: `Can’t reach Trail Mix. ${error} Trying again.`,
+    reason: isLapsed
+      ? 'It sends once you’re signed in again.'
+      : `Can’t reach Trail Mix. ${error} Trying again.`,
   }),
 };
 

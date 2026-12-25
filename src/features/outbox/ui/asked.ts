@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from 'react';
 import type { Address, MessageRef, Outgoing } from '../../mail/core/index.ts';
-import type { LastSave } from '../../mailroom/client/index.ts';
-import { closesAfterPress, closesAt, type Followed } from '../core/standing.ts';
+import { whatFailed, type LastSave } from '../../mailroom/client/index.ts';
+import { closesAfterPress, closesAt, type Followed, type Unreached } from '../core/standing.ts';
 import { listeners } from '../../../shared/listeners.ts';
-import { reasonOf } from '../../../shared/reasons.ts';
+import { isLapsed, reasonOf } from '../../../shared/reasons.ts';
 import { reloadHold } from '../../../shared/reload.ts';
 
 /**
@@ -53,8 +53,8 @@ type HandOff = { press: Press; hand: Hand; stop: () => void; seen?: Followed };
  * while, `unreached` says what failed last.
  */
 export type Hand =
-  | { is: 'saving'; unreached?: string }
-  | { is: 'asking'; answer: Promise<Answer | undefined>; unreached?: string }
+  | { is: 'saving'; unreached?: Unreached }
+  | { is: 'asking'; answer: Promise<Answer | undefined>; unreached?: Unreached }
   /**
    * Undo asked the Mailroom to stop a send it was still being asked for, which is asked for no more
    * until the Mailroom has `settled` that.
@@ -63,7 +63,7 @@ export type Hand =
       is: 'undoing';
       answer: Promise<Answer | undefined>;
       settled: Promise<void>;
-      unreached?: string;
+      unreached?: Unreached;
     }
   | { is: 'asked'; send: Outgoing }
   | { is: 'stopped' }
@@ -105,12 +105,15 @@ export function saw(id: string, seen: Followed) {
 
 /**
  * What failed when a press, or the save it waits for, last went unanswered, while it's still being
- * saved or asked for, or that an ask has landed.
+ * saved or asked for, or with nothing, that an ask has landed.
  */
-export function unreached(id: string, failed: string | undefined) {
+export function unreached(id: string, error: unknown) {
   const was = asked.get(id);
   if (!was || !mayGoUnanswered(was.hand)) return;
-  if (was.hand.unreached !== failed)
+  const failed =
+    error === undefined ? undefined : { error: whatFailed(error), isLapsed: isLapsed(error) };
+  const before = was.hand.unreached;
+  if (before?.error !== failed?.error || before?.isLapsed !== failed?.isLapsed)
     change(id, { ...was, hand: { ...was.hand, unreached: failed } });
 }
 

@@ -10,6 +10,7 @@
     "tests/e2e/folders.e2e.ts": 16000,
     "tests/e2e/github.e2e.ts": 10100,
     "tests/e2e/install.e2e.ts": 26300,
+    "tests/e2e/lapse.e2e.ts": 31000,
     "tests/e2e/list.e2e.ts": 23600,
     "tests/e2e/notifications.e2e.ts": 14100,
     "tests/e2e/outbox.e2e.ts": 79300,

@@ -19,3 +19,10 @@ test('a fetch that got no answer says the device is offline, or that the server 
   // Only the browser's own failure: a server's reason that happens to read so is still its own.
   expect(reasonOf(new Error('Failed to fetch'), false)).toBe('Failed to fetch.');
 });
+
+test('a lapsed sign-in says so, not what Access answered with', () => {
+  const lapsed = Object.assign(new Error('<!doctype html><title>Sign in</title>'), {
+    isLapsed: true,
+  });
+  expect(reasonOf(lapsed)).toBe('The sign-in has lapsed.');
+});

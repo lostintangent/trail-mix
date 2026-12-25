@@ -343,6 +343,7 @@ const SAVED: Record<SaveState, string> = {
   saving: 'Saving…',
   saved: 'Saved to Drafts',
   failed: 'Couldn’t save. Trying again…',
+  lapsed: 'Not saved yet. Sign in to save.',
 };
 /**
  * What the composer says with no network, whatever its save: Send and Send later wait, and what's

@@ -10,33 +10,43 @@
 
 import { Route as rootRouteImport } from './root.tsx'
 import { Route as appWorkbenchRouteImport } from './workbench.tsx'
+import { Route as appSignedInRouteImport } from './signed-in.tsx'
 
 const appWorkbenchRoute = appWorkbenchRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const appSignedInRoute = appSignedInRouteImport.update({
+  id: '/signed-in',
+  path: '/signed-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof appWorkbenchRoute
+  '/signed-in': typeof appSignedInRoute
 }
 export interface FileRoutesByTo {
   '/': typeof appWorkbenchRoute
+  '/signed-in': typeof appSignedInRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof appWorkbenchRoute
+  '/signed-in': typeof appSignedInRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths: '/' | '/signed-in'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to: '/' | '/signed-in'
+  id: '__root__' | '/' | '/signed-in'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   appWorkbenchRoute: typeof appWorkbenchRoute
+  appSignedInRoute: typeof appSignedInRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +58,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof appWorkbenchRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/signed-in': {
+      id: '/signed-in'
+      path: '/signed-in'
+      fullPath: '/signed-in'
+      preLoaderRoute: typeof appSignedInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   appWorkbenchRoute: appWorkbenchRoute,
+  appSignedInRoute: appSignedInRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

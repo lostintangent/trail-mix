@@ -1,7 +1,7 @@
 import { cloudflare } from '@cloudflare/vite-plugin';
 import stylex from '@stylexjs/unplugin/vite';
 import { tanstackStart } from '@tanstack/react-start/plugin/vite';
-import { index, rootRoute } from '@tanstack/virtual-file-routes';
+import { index, rootRoute, route } from '@tanstack/virtual-file-routes';
 import react from '@vitejs/plugin-react';
 import { Features } from 'lightningcss';
 import { defineConfig } from 'vite';
@@ -41,7 +41,10 @@ export default defineConfig(({ isPreview }) => ({
         entry: 'app/router.tsx',
         routesDirectory: '.',
         generatedRouteTree: 'app/routeTree.gen.ts',
-        virtualRouteConfig: rootRoute('app/root.tsx', [index('app/workbench.tsx')]),
+        virtualRouteConfig: rootRoute('app/root.tsx', [
+          index('app/workbench.tsx'),
+          route('/signed-in', 'app/signed-in.tsx'),
+        ]),
         addExtensions: true,
         // Start hands these to the server build's code splitter alone. The Worker renders no route,
         // only the shell, so it drops every route's component, and the app's UI with it, from what

@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { Undo2 } from 'lucide-react';
 import { listeners } from '../../../shared/listeners.ts';
+import { isLapsed } from '../../../shared/reasons.ts';
 import { reloadHold } from '../../../shared/reload.ts';
 import { toast } from '../../../shared/toasts.tsx';
 import { previewFrom, sameRef, type MessageRef } from '../../mail/core/index.ts';
@@ -21,7 +22,10 @@ const RETRY_AFTER_MS = 5_000;
 /** How many more times a message whose composer has closed tries its last save. */
 const RETRIES_ONCE_CLOSED = 2;
 
-export type SaveState = 'unsaved' | 'saving' | 'saved' | 'failed';
+/** How a message's saving stands. A save that failed for the member's lapsed sign-in is `lapsed`. */
+export type SaveState = 'unsaved' | 'saving' | 'saved' | 'failed' | 'lapsed';
+
+const failedFor = (error: unknown): SaveState => (isLapsed(error) ? 'lapsed' : 'failed');
 
 /**
  * What the composer showing a message hears of its saves: each draft the message takes, and the one
@@ -124,7 +128,9 @@ export function startDrafting(
   const become = (next: SaveState) => {
     state = next;
     // A reload would lose what's written until a save of it answers.
-    holdReload(!isDiscarded && (isOwed || state === 'saving' || state === 'failed'));
+    holdReload(
+      !isDiscarded && (isOwed || state === 'saving' || state === 'failed' || state === 'lapsed'),
+    );
     tell();
   };
 
@@ -164,9 +170,9 @@ export function startDrafting(
         if (older && !replaces) await mailroom.move([older], 'trash').catch(() => {});
         await rename(saved.attachments, made);
         become(isOwed ? 'unsaved' : 'saved');
-      } catch {
+      } catch (error) {
         isOwed = true;
-        become('failed');
+        become(failedFor(error));
         // A closed composer's message tries its last save a few more times, then gives up.
         if (!isClosed || ++retriesClosed <= RETRIES_ONCE_CLOSED) {
           timer = setTimeout(() => void save(), RETRY_AFTER_MS);
@@ -187,7 +193,7 @@ export function startDrafting(
       return await untilAnswered(
         () =>
           mailroom.saveDraft(save, replaces, id, asks++ > 0).catch((error: unknown) => {
-            become('failed');
+            become(failedFor(error));
             throw error;
           }),
         {
@@ -253,7 +259,7 @@ export function startDrafting(
       if (!isOwed) owedSince = performance.now();
       isOwed = true;
       // A save that failed says so until another starts.
-      if (state !== 'saving' && state !== 'failed') become('unsaved');
+      if (state === 'saved' || state === 'unsaved') become('unsaved');
       // A change owes a save: shortly after typing pauses, and at least every few seconds meanwhile.
       if (saving || isDiscarded || isHanded) return;
       clearTimeout(timer);

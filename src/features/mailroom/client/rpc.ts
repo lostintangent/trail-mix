@@ -1,11 +1,13 @@
 import { isRefusal, saysLapsed } from './failed.ts';
+import { noteAnswer } from './lapse.ts';
 import { COMMANDS, QUERIES, sendable, type Commands, type Queries } from './contract.ts';
 
 /**
  * The browser's Mailroom: every query and command, typed as the contract has them, each asked as
  * `POST /api/<call>`, as the iPhone app asks it. Only an answer the Worker sent as ok is the
  * call's, so nothing else, such as Access's answer to a lapsed sign-in, passes for one. Nothing on
- * `/api` redirects but Access, so a redirect isn't followed, and says the sign-in has lapsed.
+ * `/api` redirects but Access, so a redirect isn't followed, and says the sign-in has lapsed. Each
+ * call notes what it came to, so the page knows while the sign-in has lapsed.
  */
 export const mailroom = Object.fromEntries(
   [...QUERIES, ...COMMANDS].map((name) => [name, (...args: unknown[]) => asked(name, args)]),
@@ -30,7 +32,11 @@ async function asked(name: string, args: readonly unknown[]): Promise<unknown> {
       redirect: 'manual',
     });
     // A call with nothing to answer answers null, since JSON has no undefined.
-    if (response.ok) return ((await response.json()) as unknown) ?? undefined;
+    if (response.ok) {
+      const answer = ((await response.json()) as unknown) ?? undefined;
+      noteAnswer();
+      return answer;
+    }
     throw new Error(await response.text());
   } catch (error) {
     if (error instanceof Error && response) {
@@ -41,6 +47,7 @@ async function asked(name: string, args: readonly unknown[]): Promise<unknown> {
       if (saysLapsed(response)) Object.assign(error, { isLapsed: true });
       Object.assign(error, { isRefused: isRefusal(response, error) });
     }
+    noteAnswer(error);
     throw error;
   }
 }

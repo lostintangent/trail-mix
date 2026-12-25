@@ -2,6 +2,7 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useSyncExternalStore } from 'react';
 import type { Hint } from '../../mail/core/index.ts';
 import { listeners } from '../../../shared/listeners.ts';
+import { onNudge } from './lapse.ts';
 import { isStale, type Key } from './queries.ts';
 
 /**
@@ -107,6 +108,13 @@ export function listen(queryClient: QueryClient): () => void {
   };
   addEventListener('online', reconnect, { signal: listening.signal });
   document.addEventListener('visibilitychange', reconnect, { signal: listening.signal });
+  // What failed while the sign-in had lapsed asks again once the member may have signed in, as when
+  // the socket opens, which a lapse keeps from opening. A refetch already on its way is kept.
+  const signedIn = () => {
+    if (socket?.readyState !== WebSocket.OPEN) connect();
+    else void queryClient.invalidateQueries(undefined, { cancelRefetch: false });
+  };
+  listening.signal.addEventListener('abort', onNudge(signedIn));
   connect();
 
   return () => {
