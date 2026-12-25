@@ -248,14 +248,17 @@ jobs:
 
   # The publisher's push relay, which hands the iPhone app's pushes to Apple, at the host in
   # RELAY_HOST, for the app whose bundle id is APNS_TOPIC. Only this repository runs one, since the
-  # app in the App Store is the publisher's, so a copy's deploy.yml never deploys it. Until the
-  # repository holds Apple's key in APNS_KEY, with APNS_KEY_ID and APNS_TEAM_ID, the relay deploys
-  # all the same and answers each push that it can't deliver yet.
+  # app in the App Store is the publisher's, so a copy's deploy.yml never deploys it. It deploys
+  # once RELAY_HOST is set, which waits until CLOUDFLARE_API_TOKEN can make what the relay needs:
+  # Workers KV Storage Edit for the namespace its first deploy makes, and Workers Routes Edit on
+  # RELAY_HOST's zone for its Custom Domain. Until the repository holds Apple's key in APNS_KEY,
+  # with APNS_KEY_ID and APNS_TEAM_ID, the relay deploys all the same and answers each push that it
+  # can't deliver yet.
   relay:
     needs: settings
     if: >-
       needs.settings.outputs.ready == 'true' && github.repository == 'lostintangent/trail-mix' &&
-      github.ref == 'refs/heads/main' &&
+      vars.RELAY_HOST != '' && github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 15
