@@ -338,6 +338,25 @@ describe('a push', () => {
     expect(relaying.stand.received).toEqual([]);
   });
 
+  test('stops reading past 4 KB, so a push that never says its length can’t stream on', async () => {
+    const relaying = await relayWithKey();
+    let pulled = 0;
+    const long = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled += 1;
+        if (pulled > 1_000) controller.close();
+        else controller.enqueue(new Uint8Array(1_024));
+      },
+    });
+    const { url, headers } = await pushed(relaying);
+    const streamed = new Request(url, { method: 'POST', headers, body: long });
+
+    expect(streamed.headers.has('content-length')).toBe(false);
+    expect((await relaying.ask(streamed)).status).toBe(413);
+    expect(pulled).toBeLessThan(10);
+    expect(relaying.stand.received).toEqual([]);
+  });
+
   test('maps Apple’s answer to Web Push’s, so the Mailroom forgets only a device Apple let go', async () => {
     const relaying = await relayWithKey();
     const after = async (status: number, reason?: string) => {

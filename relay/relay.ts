@@ -111,10 +111,8 @@ async function push(
   if (request.headers.get('content-encoding')?.toLowerCase() !== 'aes128gcm') {
     return said(415, 'A push is sealed with aes128gcm.');
   }
-  if (Number(request.headers.get('content-length')) > MOST_PAYLOAD_BYTES) {
-    return said(413, 'A push this long doesn’t fit Apple’s 4 KB.');
-  }
-  const body = new Uint8Array(await request.arrayBuffer());
+  const body = await bodyOf(request, MOST_PAYLOAD_BYTES);
+  if (!body) return said(413, 'A push this long doesn’t fit Apple’s 4 KB.');
   if (body.byteLength === 0) return said(400, 'A push has a body.');
   const payload = JSON.stringify({
     aps: { alert: { title: 'New mail' }, 'mutable-content': 1 },
@@ -230,6 +228,27 @@ async function isSigned(
     );
   } catch {
     return false;
+  }
+}
+
+/**
+ * A request's body, read only as far as `most` bytes, or nothing once it runs past them. A push
+ * needn't say its length, so a chunked one could otherwise stream on without end.
+ */
+async function bodyOf(request: Request, most: number): Promise<Uint8Array | undefined> {
+  const bytes = new Uint8Array(most);
+  let length = 0;
+  const reader = request.body?.getReader();
+  for (;;) {
+    const read = await reader?.read();
+    if (!read || read.done) return bytes.subarray(0, length);
+    const chunk = new Uint8Array(read.value);
+    if (length + chunk.byteLength > most) {
+      await reader?.cancel();
+      return undefined;
+    }
+    bytes.set(chunk, length);
+    length += chunk.byteLength;
   }
 }
 
