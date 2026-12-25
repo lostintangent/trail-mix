@@ -42,6 +42,10 @@ export interface Queries {
   conversations(view: View, at?: PageAt, keep?: ConversationId): Promise<Page>;
   /** A stretch of a bundle's conversations, as `conversations` gives a view's. */
   bundle(id: BundleId, at?: PageAt): Promise<BundlePage>;
+  /**
+   * A conversation's messages, oldest first by date. Those of the same date come in no order that
+   * means anything.
+   */
   conversation(id: ConversationId): Promise<Message[]>;
   body(ref: MessageRef): Promise<Body>;
   outbox(): Promise<Outgoing[]>;
