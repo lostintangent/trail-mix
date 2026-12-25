@@ -20,7 +20,46 @@ export type PushMessage = {
   };
 };
 
-export function pushOf({ title, body, tag, navigate, message }: Notice): PushMessage {
+/**
+ * The bytes every push's plaintext pads to, RFC 8188's delimiter included, whatever its notice
+ * says. Sealed for a device, base64 for Apple and wrapped by the publisher's relay, it stays well
+ * inside APNs' 4,096 bytes, so the iPhone app is pushed to as a browser is.
+ */
+export const PUSH_BYTES = 2_560;
+
+/**
+ * The push that carries a notice, in fewer than `PUSH_BYTES`. A notice that runs over, in emoji or
+ * CJK, gives up the end of its body first, which is its preview, then the end of its title.
+ */
+export function pushOf(notice: Notice): PushMessage {
+  const body = clippedToFit(notice.body, (body) => messageOf({ ...notice, body }));
+  const title = clippedToFit(notice.title, (title) => messageOf({ ...notice, body, title }));
+  return messageOf({ ...notice, body, title });
+}
+
+/** Whether a push's JSON leaves room in `PUSH_BYTES` for RFC 8188's delimiter. */
+const fits = (message: PushMessage) =>
+  new TextEncoder().encode(JSON.stringify(message)).byteLength < PUSH_BYTES;
+
+/**
+ * `text` if `messageOf` fits with it, or else the most of it, in whole characters and ending in an
+ * ellipsis, that does, or nothing when none does.
+ */
+function clippedToFit(text: string, messageOf: (text: string) => PushMessage): string {
+  if (fits(messageOf(text))) return text;
+  const characters = [...text];
+  const kept = (count: number) => `${characters.slice(0, count).join('').trimEnd()}…`;
+  if (!fits(messageOf(kept(0)))) return '';
+  let [low, high] = [0, characters.length - 1];
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (fits(messageOf(kept(middle)))) low = middle;
+    else high = middle - 1;
+  }
+  return kept(low);
+}
+
+function messageOf({ title, body, tag, navigate, message }: Notice): PushMessage {
   return {
     web_push: 8030,
     mutable: true,

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { placeAt, type Message } from '../../mail/core/index.ts';
 import { noticesOf } from './notices.ts';
-import { noticeIn, pushOf } from './push.ts';
+import { noticeIn, PUSH_BYTES, pushOf, type PushMessage } from './push.ts';
 
 const ACCOUNTS: Record<string, string> = { personal: 'Personal', work: 'Work' };
 const nameOf = (id: string) => ACCOUNTS[id];
@@ -64,7 +64,7 @@ describe('a notice', () => {
     ]);
   });
 
-  test('clips a long subject, so a push stays inside its size', () => {
+  test('clips a long subject to more than a notification shows', () => {
     const [notice] = noticesOf([message(1, { subject: 'x'.repeat(500) })], nameOf);
     expect(notice!.body.split('\n')[0]).toHaveLength(200);
     expect(notice!.body.split('\n')[0]!.endsWith('…')).toBe(true);
@@ -127,19 +127,29 @@ describe('a push', () => {
     expect(noticeIn(forged)).toEqual({ title: 'Hi', body: '', tag: '', navigate: '/' });
   });
 
-  test('stays far inside the 3,993 bytes a push can carry, however long its words', () => {
+  test('fits its size however long its words, giving up its preview’s end first, then its title’s', () => {
+    const bytes = (push: PushMessage) => new TextEncoder().encode(JSON.stringify(push)).byteLength;
     const [notice] = noticesOf(
       [
         message(1, {
-          from: { name: 'é'.repeat(400), email: 'a@b.c' },
+          from: { name: '😀'.repeat(400), email: 'a@b.c' },
           subject: '😀'.repeat(400),
           preview: '𝕏'.repeat(400),
         }),
       ],
       nameOf,
     );
-    expect(new TextEncoder().encode(JSON.stringify(pushOf(notice!))).byteLength).toBeLessThan(
-      3_993,
-    );
+    const push = pushOf(notice!);
+    expect(bytes(push)).toBeLessThan(PUSH_BYTES);
+    expect(bytes(push)).toBeGreaterThan(PUSH_BYTES - 8);
+    expect(push.notification.title).toBe(notice!.title);
+    expect(push.notification.body).toStartWith(`${notice!.body.split('\n')[0]}\n𝕏`);
+    expect(push.notification.body).toEndWith('𝕏…');
+
+    const conversation = 'c'.repeat(1_000);
+    const long = { title: '😀'.repeat(200), body: 'Trip photos', tag: conversation };
+    const clipped = pushOf({ ...long, navigate: `/?open=${conversation}` }).notification;
+    expect(bytes({ ...push, notification: clipped })).toBeLessThan(PUSH_BYTES);
+    expect([clipped.body, clipped.title.at(-1)]).toEqual(['', '…']);
   });
 });

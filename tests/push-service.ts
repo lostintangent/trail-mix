@@ -14,6 +14,9 @@ export type Received = {
   key: string;
   ttl: string | null;
   urgency: string | null;
+  topic: string | null;
+  /** The sealed push as it came, header, record and padding. */
+  body: Uint8Array<ArrayBuffer>;
 };
 
 /**
@@ -50,6 +53,8 @@ export async function standInPushService(endpoint = 'https://push.example/device
         key,
         ttl: request.headers.get('ttl'),
         urgency: request.headers.get('urgency'),
+        topic: request.headers.get('topic'),
+        body,
       });
       return new Response(null, { status });
     },

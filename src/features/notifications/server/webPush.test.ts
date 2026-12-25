@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { pushOf } from '../core/push.ts';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { Notice } from '../core/notices.ts';
+import { noticeIn, PUSH_BYTES, pushOf } from '../core/push.ts';
 import { fromBase64Url, toBase64Url } from '../core/subscription.ts';
 import { decrypt, standInPushService } from '../../../../tests/push-service.ts';
 import { deliver, pushKeyOf } from './webPush.ts';
@@ -10,6 +13,9 @@ const NOTICE = {
   tag: 'personal:mail:1',
   navigate: '/?open=personal:mail:1',
 };
+
+/** A sealed push's bytes: its header with the sender's key, its one padded record, and its tag. */
+const SEALED_BYTES = 21 + 65 + PUSH_BYTES + 16;
 
 describe('a push', () => {
   test('opens on the stand-in device as RFC 8291’s worked example does, so a browser reads it', async () => {
@@ -51,18 +57,42 @@ describe('a push', () => {
     expect([received?.ttl, received?.urgency]).toEqual(['86400', 'normal']);
   });
 
-  test('is padded, so its size says nothing of what it says', async () => {
+  test('is padded to one size, so its size says nothing of what it says', async () => {
     const service = await standInPushService();
-    const sizes: number[] = [];
-    const post = async (request: Request) => {
-      sizes.push((await request.clone().arrayBuffer()).byteLength);
-      return service.post(request);
-    };
     const key = await pushKeyOf(await pemOf(), 'operator@example.com');
     for (const body of ['Hi', 'A much longer preview of what the message says, word after word.']) {
-      await deliver(service.subscription, pushOf({ ...NOTICE, body }), key, post);
+      await deliver(service.subscription, pushOf({ ...NOTICE, body }), key, service.post);
     }
-    expect(sizes[0]).toBe(sizes[1]);
+    expect(service.received.map(({ body }) => body.byteLength)).toEqual([
+      SEALED_BYTES,
+      SEALED_BYTES,
+    ]);
+  });
+
+  test('that couldn’t be padded to that size is never sent', async () => {
+    const service = await standInPushService();
+    const key = await pushKeyOf(await pemOf(), 'operator@example.com');
+    const tag = `personal:mail:${'x'.repeat(PUSH_BYTES)}`;
+    expect(await deliver(service.subscription, pushOf({ ...NOTICE, tag }), key, service.post)).toBe(
+      'failed',
+    );
+    expect(service.received).toEqual([]);
+  });
+
+  test('names its conversation by Topic, so a newer push about it replaces one still waiting', async () => {
+    const service = await standInPushService();
+    const key = await pushKeyOf(await pemOf(), 'operator@example.com');
+    for (const notice of [
+      NOTICE,
+      { ...NOTICE, body: 'Re: Trip photos' },
+      { ...NOTICE, tag: 'news' },
+    ]) {
+      await deliver(service.subscription, pushOf(notice), key, service.post);
+    }
+    const [first, newer, other] = service.received.map(({ topic }) => topic);
+    expect(first).toMatch(/^[\w-]{32}$/);
+    expect(newer).toBe(first);
+    expect(other).not.toBe(first);
   });
 
   test('fares by the push service’s answer, which decides what becomes of the device', async () => {
@@ -82,6 +112,63 @@ describe('a push', () => {
     expect(await fared(503)).toBe('failed');
     const unreachable = () => Promise.reject(new TypeError('fetch failed'));
     expect(await deliver(service.subscription, pushOf(NOTICE), key, unreachable)).toBe('failed');
+  });
+});
+
+describe('tests/push-interop.json, the push the iPhone app tests its decryption against', () => {
+  type Fixture = {
+    device: { privateKey: string; p256dh: string; auth: string };
+    body: string;
+    plaintext: string;
+    paddedBytes: number;
+    shows: Notice;
+    apns: { p: string };
+  };
+  const fixture = async () =>
+    JSON.parse(
+      await readFile(join(import.meta.dir, '../../../../tests/push-interop.json'), 'utf8'),
+    ) as Fixture;
+  const opened = async ({ device }: Fixture, body: Uint8Array<ArrayBuffer>) =>
+    new TextDecoder().decode(
+      await decrypt(
+        body,
+        await ecdhKey(device.privateKey, device.p256dh),
+        fromBase64Url(device.p256dh),
+        fromBase64Url(device.auth),
+      ),
+    );
+
+  test('opens with its keys to the notice it shows, padded to the size every push is', async () => {
+    const pushed = await fixture();
+    const body = Uint8Array.fromBase64(pushed.body);
+    expect(await opened(pushed, body)).toBe(pushed.plaintext);
+    expect(noticeIn(JSON.parse(pushed.plaintext))).toEqual(pushed.shows);
+    expect([body.byteLength, pushed.paddedBytes]).toEqual([SEALED_BYTES, PUSH_BYTES]);
+  });
+
+  test('is still what the Mailroom sends, so the app is tested against what it will receive', async () => {
+    const pushed = await fixture();
+    expect(JSON.stringify(pushOf(pushed.shows))).toBe(pushed.plaintext);
+    const key = await pushKeyOf(await pemOf(), 'operator@example.com');
+    const subscription = { endpoint: 'https://push.example/', keys: pushed.device };
+    let sent = new Uint8Array();
+    const post = async (request: Request) => {
+      sent = new Uint8Array(await request.arrayBuffer());
+      return new Response(null, { status: 201 });
+    };
+    await deliver(subscription, pushOf(pushed.shows), key, post);
+    const header = (body: Uint8Array) => [...body.slice(16, 21)];
+    expect(header(sent)).toEqual(header(Uint8Array.fromBase64(pushed.body)));
+    expect(sent.byteLength).toBe(SEALED_BYTES);
+    expect(await opened(pushed, sent)).toBe(pushed.plaintext);
+  });
+
+  test('fits APNs’ 4,096 bytes once the publisher’s relay wraps it', async () => {
+    const pushed = await fixture();
+    expect(pushed.apns.p).toBe(pushed.body);
+    expect(new TextEncoder().encode(JSON.stringify(pushed.apns)).byteLength).toBeLessThanOrEqual(
+      4_096,
+    );
   });
 });
 

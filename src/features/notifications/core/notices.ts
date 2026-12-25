@@ -22,7 +22,7 @@ export type Notice = {
 /** How many conversations one wake notifies of one by one. More are told as one summary. */
 const MOST_NOTICES = 3;
 
-/** How much of a subject or preview a notice carries, so every push stays well inside its size. */
+/** How much of a name, subject or preview a notice carries, more than a notification shows. */
 const SAID_LENGTH = 200;
 
 /**
