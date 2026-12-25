@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import type { ConversationSummary, Message } from '../../mail/core/index.ts';
 import { DEMO_PICTURES } from '../../providers/index.ts';
 import { LOGO_BYTES, PICTURE_BYTES } from '../core/avatars.ts';
+import type { Person } from '../client/contract.ts';
 import {
   caFile,
   deliver,
@@ -213,6 +214,27 @@ describe('Verified senders’ avatars', () => {
     expect(asked).toContain(`/gravatar/${sha256Of('pat@people.test')}`);
     expect(asked).not.toContain('/sites/iconic.test/favicon-16.png');
   }, 60_000);
+
+  test('an address completes to the picture a row of their mail shows, and to none the cache doesn’t hold', async () => {
+    const rows = await ada.page({ in: 'inbox' });
+    const completed = async (typed: string) => {
+      const people = await ada.call<Person[]>('people', typed);
+      expect(people).toHaveLength(1);
+      return people[0]!;
+    };
+
+    // A domain's logo, and a person's photo over their domain's icon.
+    expect(await completed('news@brand')).toEqual({
+      email: 'news@brand.test',
+      avatar: rowFrom(rows, 'brand.test')!.avatar!,
+    });
+    expect(await completed('pat')).toEqual({
+      email: 'pat@people.test',
+      avatar: rowFrom(rows, 'people.test')!.avatar!,
+    });
+    // Mail whose verification was forged brought no picture.
+    expect(await completed('deals')).toEqual({ email: 'deals@forged.test' });
+  });
 
   test('mail indexed before senders were verified is read once more, and shows its picture with no row lost or moved', async () => {
     const rows = await ada.page({ in: 'inbox' });

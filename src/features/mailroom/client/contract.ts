@@ -57,8 +57,15 @@ export interface Queries {
    * typed. Those the member wrote to come first, then those who only wrote to them, each by how
    * often and then how lately. Typing no letter or digit completes to nobody.
    */
-  people(typed: string): Promise<Address[]>;
+  people(typed: string): Promise<Person[]>;
 }
+
+/**
+ * Someone an address field completes to. `avatar` names the picture a row of the member's mail to
+ * them shows, by the key `/avatars` serves it under, while the Avatar cache holds one. Nothing is
+ * looked up for a completion.
+ */
+export type Person = Address & { avatar?: string };
 
 /**
  * `cache` names what an installed app keeps of this Mailroom. A new Mailroom, as an erase leaves,

@@ -4,7 +4,6 @@ import { connect } from 'cloudflare:sockets';
 import {
   type Account,
   type AccountId,
-  type Address,
   type Body,
   type BundleId,
   type ConversationId,
@@ -42,6 +41,7 @@ import {
   type Mailroom as Contract,
   type Page,
   type PageAt,
+  type Person,
   type QueryName,
   type SignIn,
   type SignInPreset,
@@ -324,8 +324,8 @@ export class Mailroom extends DurableObject implements Contract {
     return this.avatars.page(await this.fullText.page(checked.text, asked));
   }
 
-  people(typed: string): Promise<Address[]> {
-    return Promise.resolve(this.store.people(input.typedOf(typed)));
+  people(typed: string): Promise<Person[]> {
+    return Promise.resolve(this.avatars.people(this.store.people(input.typedOf(typed))));
   }
 
   bundle(id: BundleId, at?: PageAt): Promise<BundlePage> {

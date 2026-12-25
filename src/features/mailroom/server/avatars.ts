@@ -1,7 +1,7 @@
 import { namesThisMachine } from '../../../shared/public-host.ts';
-import { domainOf, type Hint, type Message } from '../../mail/core/index.ts';
+import { domainOf, type Address, type Hint, type Message } from '../../mail/core/index.ts';
 import { DEMO_PICTURES } from '../../providers/index.ts';
-import type { BundlePage, Page } from '../client/contract.ts';
+import type { BundlePage, Page, Person } from '../client/contract.ts';
 import {
   avatarCandidates,
   avatarOf,
@@ -16,6 +16,7 @@ import {
   PICTURE_BYTES,
   pictureOf,
   RECHECK_MS,
+  senderOf,
   txtOf,
   walkOf,
   type Dmarc,
@@ -316,6 +317,18 @@ export function avatars(ports: {
     /** A conversation's messages, with the pictures the cache holds named. */
     conversation(messages: Message[]): Message[] {
       return namedMessages(messages, cache.pictures(avatarCandidates([], messages)));
+    },
+
+    /**
+     * The people an address field completes to, each naming the picture the cache holds for their
+     * address, as a row of the member's mail to them does.
+     */
+    people(people: readonly Address[]): Person[] {
+      const rows: Person[] = people.map((person) => ({
+        ...person,
+        avatar: senderOf(person.email),
+      }));
+      return namedRows(rows, cache.pictures(avatarCandidates(rows)));
     },
   };
 }
