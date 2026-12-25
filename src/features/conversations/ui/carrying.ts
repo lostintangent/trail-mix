@@ -15,7 +15,7 @@ import {
   type View,
 } from '../../mail/core/index.ts';
 import { bodyQuery, conversationQuery, mailroom } from '../../mailroom/client/index.ts';
-import { reasonOf } from '../../../shared/reasons.ts';
+import { isLapsed, reasonOf } from '../../../shared/reasons.ts';
 import { toast } from '../../../shared/toasts.tsx';
 import {
   bundleErrandFor,
@@ -55,8 +55,8 @@ type Triaged = {
   earlierRows: readonly ListItem[];
   /** The key that undoes the last triage: offered this one's Undo, or spent by the toast's. */
   undoKey: { offer: (undo: () => void) => void; spend: (undo: () => void) => void };
-  /** Once the server has refused it and the rows are back as they were. */
-  onRefused: (() => void) | undefined;
+  /** Once the server has refused it, for the reason given, and the rows are back as they were. */
+  onRefused: ((error: unknown) => void) | undefined;
 };
 
 export async function carryOut({
@@ -88,7 +88,10 @@ export async function carryOut({
     }
   };
   const refused = (error: unknown, doing: string) => {
-    void toast({ type: 'error', body: `Couldn't ${doing}. ${reasonOf(error)}` });
+    // What nobody asked for says nothing of a lapsed sign-in, whose own toast already says it.
+    if (!quietly || !isLapsed(error)) {
+      void toast({ type: 'error', body: `Couldn't ${doing}. ${reasonOf(error)}` });
+    }
     for (const id of followed) {
       void queryClient.invalidateQueries({ queryKey: conversationQuery(id).queryKey });
     }
@@ -164,7 +167,7 @@ export async function carryOut({
     if (laid) overlays.lift(laid);
     restoreMessages();
     refused(error, doingOf(action, folders));
-    onRefused?.();
+    onRefused?.(error);
   }
 }
 

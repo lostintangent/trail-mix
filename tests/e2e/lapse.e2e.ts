@@ -76,6 +76,7 @@ const QUICK_ASKS = 4;
 
 const isSave = (url: string) => new URL(url).pathname === '/api/saveDraft';
 const isSend = (url: string) => new URL(url).pathname === '/api/send';
+const isMark = (url: string) => new URL(url).pathname === '/api/setFlags';
 
 /** Whether the page says it can't reach Trail Mix anywhere, which a lapse is not. */
 const saysCantReach = async (page: Page) => (await page.getByText(/Can’t reach/).count()) > 0;
@@ -85,20 +86,29 @@ for (const { lapse, sized, size, answer } of LAPSES) {
     const page = await app.open({ ...size, colorScheme: 'dark' });
     const subject = `Signed in again ${Date.now()}`;
     // Access answers every call, until the member has signed in again.
-    const asked = { lapsedSaves: 0, sends: 0, savedAt: 0 };
+    const asked = { lapsedSaves: 0, sends: 0, savedAt: 0, marks: 0 };
     let isSignedIn = false;
     await page.route(CALLS, (route) => {
       const url = route.request().url();
       if (isSend(url)) asked.sends++;
       if (isSignedIn) {
         if (isSave(url)) asked.savedAt ||= Date.now();
+        if (isMark(url)) asked.marks++;
         return route.fallback();
       }
       if (isSave(url)) asked.lapsedSaves++;
       return answer(route);
     });
-    // The page stays this page throughout: nothing written is lost to a reload.
-    await page.evaluate(() => Object.assign(window, { isKept: true }));
+    // The page stays this page throughout: nothing written is lost to a reload. Nor does anything
+    // say it couldn't, such as the read mark the desktop's open conversation meets the lapse with,
+    // since the lapse's own toast says why.
+    await page.evaluate(() => {
+      Object.assign(window, { isKept: true });
+      new MutationObserver(() => {
+        if (/Couldn['’]t/.test(document.body.textContent ?? ''))
+          Object.assign(window, { saidCouldnt: true });
+      }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
 
     await page.keyboard.press('c');
     await page.getByRole('combobox', { name: 'To' }).fill('ari@example.com');
@@ -148,6 +158,9 @@ for (const { lapse, sized, size, answer } of LAPSES) {
     expect(await saysCantReach(page)).toBe(false);
     expect(asked.sends).toBe(1);
     expect(await page.evaluate(() => 'isKept' in window)).toBe(true);
+    expect(await page.evaluate(() => 'saidCouldnt' in window)).toBe(false);
+    // The conversation the desktop opened is still open, so its read mark lands now, once.
+    if (sized === 'desktop') expect(asked.marks).toBe(1);
 
     // It went once, and its draft has gone.
     await page.unroute(CALLS);

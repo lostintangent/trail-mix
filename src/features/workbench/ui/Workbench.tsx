@@ -25,6 +25,7 @@ import {
   MATCHES_LISTED,
   thisDeviceQuery,
   useIsCaughtUp,
+  useLapse,
 } from '../../mailroom/client/index.ts';
 import {
   isDraftsView,
@@ -120,6 +121,7 @@ import {
   viewCommands,
   type ViewCounts,
 } from '../../folders/index.ts';
+import { isLapsed } from '../../../shared/reasons.ts';
 import { useLatest } from '../../../shared/useLatest.ts';
 import { useMediaQuery } from '../../../shared/useMediaQuery.ts';
 import {
@@ -403,22 +405,39 @@ export function Workbench({
     triage(action, selection.ids, { onRefused });
   };
   // Opening a conversation with no network, as from what the installed app kept, leaves it
-  // unread, since the mark couldn't land and nobody asked for it.
+  // unread, since the mark couldn't land and nobody asked for it. One whose mark meets a lapsed
+  // sign-in is owed it, which lands once the member has signed in again, if it's still open.
   const reach = useReach();
+  const lapse = useLapse();
+  const [owedRead, setOwedRead] = useState<ConversationId>();
+  if (owedRead !== undefined && owedRead !== opened) setOwedRead(undefined);
   const markRead = (id: ConversationId) => {
     if (reach !== 'online') return;
+    if (lapse) {
+      setOwedRead(id);
+      return;
+    }
+    const onRefused = (error: unknown) => {
+      if (isLapsed(error)) setOwedRead(id);
+    };
     const row = rowOf(id);
     if (row !== undefined) {
-      if (!isBundle(row) && row.unread) triage({ do: 'read' }, [id], { quietly: true });
+      if (!isBundle(row) && row.unread) triage({ do: 'read' }, [id], { quietly: true, onRefused });
       return;
     }
     // A thread is read in its bundle's list.
     const inThreads = inBundle.threads?.[inBundle.positions.get(id) ?? -1];
     if (bundleOpen !== undefined && inThreads?.unread) {
-      triage({ do: 'read' }, [id], { quietly: true, in: bundleOpen });
+      triage({ do: 'read' }, [id], { quietly: true, in: bundleOpen, onRefused });
     }
   };
   const readMark = useReadMark({ selected: opened, markRead });
+  const latestMarkRead = useLatest(markRead);
+  useEffect(() => {
+    if (lapse || owedRead === undefined) return;
+    setOwedRead(undefined);
+    latestMarkRead.current(owedRead);
+  }, [lapse, owedRead, latestMarkRead]);
   // The reader's actions stay the same while the selection moves, so a held key doesn't redraw them.
   const latestTriageShown = useLatest(triageShown);
   const { replyIn, replyTo, forwardOne } = composing;

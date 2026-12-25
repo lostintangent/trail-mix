@@ -19,8 +19,8 @@ type Triage = (
   rows: readonly ConversationId[],
   options?: {
     quietly?: boolean;
-    /** Once the server has refused it and the rows are back as they were. */
-    onRefused?: () => void;
+    /** Once the server has refused it, for the reason given, and the rows are back as they were. */
+    onRefused?: (error: unknown) => void;
     /** The bundle whose conversations they are, when they lie in its list rather than the view's. */
     in?: BundleId;
   },
@@ -105,7 +105,7 @@ export function useTriage(
           // Only what carries it out failing to load reaches here, so the rows go back as they were.
           if (laid) overlays.lift(laid);
           void toast({ type: 'error', body: `Couldn't do that. ${reasonOf(error)}` });
-          onRefused?.();
+          onRefused?.(error);
         }
       })();
     },
