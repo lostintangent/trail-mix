@@ -72,9 +72,10 @@ function accessOf(config: SignInConfig): { team: string; audience: string } | un
 const notSignedIn = () => new Response('Sign in through Cloudflare Access.', { status: 401 });
 
 /**
- * Access checks the person at its edge and hands the Worker a token it signed that names them.
- * Only a token Access signed for this application, still in date, names anyone. Every other header
- * a browser sends is its own say-so, so none of them is read.
+ * Access checks the person at its edge and hands the Worker a token it signed that names them, the
+ * same whether a browser came with Access's cookie or the iPhone app with its bearer token. Only a
+ * token Access signed for this application, still in date, names anyone. Every other header a
+ * device sends is its own say-so, so none of them is read.
  */
 function accessSignIn(team: string, audience: string, keys: JWTVerifyGetKey): SignIn {
   return async (request) => {
@@ -193,13 +194,15 @@ export function networkOf(address: string): string {
   return `${groups.map((group) => group.replace(/^0+(?=.)/, '')).join(':')}::/64`;
 }
 
-/** The demo's answer once it has let in all it takes for now, in the setup page's voice. */
+/**
+ * The demo's answer once it has let in all it takes for now. Only a call that reaches a Mailroom
+ * asks the gate, never the page, so it answers in plain text, as every refusal of a call does, and
+ * the page says so in its own words.
+ */
 const fullForNow = () =>
-  workerPage(
-    'Trail Mix’s demo is full for now',
-    '<p>It lets in only so many new visitors at a time. Try again in a while, or deploy a Trail Mix of your own.</p>',
-    429,
-    { 'Retry-After': '60' },
+  new Response(
+    'Trail Mix’s demo is full for now. It lets in only so many new visitors at a time. Try again in a while, or deploy a Trail Mix of your own.',
+    { status: 429, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '60' } },
   );
 
 /** The demo's signing key, made once per key while the isolate lives. */
@@ -271,12 +274,7 @@ function escapeHtml(text: string): string {
 }
 
 /** A page the Worker answers with itself, rather than the app: its title, then its body. */
-function workerPage(
-  title: string,
-  body: string,
-  status: number,
-  headers: Record<string, string> = {},
-): Response {
+function workerPage(title: string, body: string, status: number): Response {
   const page = `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
@@ -287,8 +285,5 @@ function workerPage(
 ${body}
 </body>
 </html>`;
-  return new Response(page, {
-    status,
-    headers: { 'Content-Type': 'text/html; charset=utf-8', ...headers },
-  });
+  return new Response(page, { status, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }

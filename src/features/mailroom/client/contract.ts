@@ -23,8 +23,9 @@ import type { Subscription } from '../../notifications/core/index.ts';
 import type {} from '@tanstack/react-start';
 
 /**
- * What a browser can ask its Mailroom. Queries return snapshots. Commands return once the Mailroom
- * has accepted them. Hints, on the socket, say what to refetch.
+ * What a client can ask its Mailroom, the browser through `rpc.ts` and the iPhone app through
+ * `POST /api/<call>`. Queries return snapshots. Commands return once the Mailroom has accepted them.
+ * Hints, on the socket, say what to refetch.
  *
  * Every method returns a promise, since the Worker reaches the Mailroom through a Durable Object
  * stub. No method takes a member: the Worker picks the Mailroom from the verified sign-in alone.
@@ -463,10 +464,20 @@ export async function receivedCall<Name extends string>(
 ): Promise<Call<Name>> {
   if (!(input instanceof FormData)) return readCall(names, input);
   const sent = input.get('call');
-  const call = readCall(names, typeof sent === 'string' ? (JSON.parse(sent) as unknown) : null);
+  return withFiles(
+    readCall(names, typeof sent === 'string' ? (JSON.parse(sent) as unknown) : null),
+    input,
+  );
+}
+
+/** A call with each file its arguments name by `{ $file: n }` read into bytes from `file<n>`. */
+export async function withFiles<Name extends string>(
+  call: Call<Name>,
+  form: FormData,
+): Promise<Call<Name>> {
   const files = new Map<number, FileBytes>();
   let total = 0;
-  for (const [key, value] of input) {
+  for (const [key, value] of form) {
     const n = /^file(\d{1,3})$/.exec(key)?.[1];
     if (n === undefined || !(value instanceof File)) continue;
     total += value.size;
@@ -489,5 +500,8 @@ export async function receivedCall<Name extends string>(
   return { name: call.name, args: call.args.map(filled) };
 }
 
-const isOneOf = <Name extends string>(names: readonly Name[], value: unknown): value is Name =>
-  (names as readonly unknown[]).includes(value);
+/** Whether a value is one of a list of names, such as the queries or the commands. */
+export const isOneOf = <Name extends string>(
+  names: readonly Name[],
+  value: unknown,
+): value is Name => (names as readonly unknown[]).includes(value);

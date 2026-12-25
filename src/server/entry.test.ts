@@ -55,6 +55,8 @@ function mailrooms() {
   const avatars: [member: string, key: string][] = [];
   /** What the Worker did to a Mailroom beyond opening it. */
   const did: [member: string, what: string][] = [];
+  /** Each call the Worker asked, as the Mailroom received it. */
+  const calls: { name: string; args: unknown[] }[] = [];
   const MAILROOM = {
     getByName(name: string) {
       opened.push(name);
@@ -78,6 +80,7 @@ function mailrooms() {
         },
         answer: (call: { name: string; args: unknown[] }) => {
           did.push([name, JSON.stringify(call)]);
+          calls.push(call);
           const refs = JSON.stringify(call.args[0]);
           if (refs === '["gone"]') {
             return Promise.reject(new Error('That message is no longer in this mailbox.'));
@@ -88,12 +91,14 @@ function mailrooms() {
               Object.assign(new Error('Durable Object is overloaded.'), overloaded),
             );
           }
-          return Promise.resolve({ value: undefined, reached: 0, ran: 0, spent: [], cold: false });
+          // A conversation is its messages, and a command has no answer.
+          const value = call.name === 'conversation' ? [{ conversation: call.args[0] }] : undefined;
+          return Promise.resolve({ value, reached: 0, ran: 0, spent: [], cold: false });
         },
       };
     },
   };
-  return { MAILROOM, opened, sockets, sources, avatars, did };
+  return { MAILROOM, opened, sockets, sources, avatars, did, calls };
 }
 
 const LOCAL = 'http://localhost:5173';
@@ -221,7 +226,7 @@ test('the signed-in member’s Mailroom is the only one the app is handed, whoev
   ]);
 });
 
-test('a command, a socket or a notification’s button that another site started is refused before sign-in is consulted', async () => {
+test('a command, a call to /api, a socket or a notification’s button that another site started is refused before sign-in is consulted', async () => {
   // With Access configured, consulting sign-in about a well-formed token fetches the team's
   // certificates, so a fetch that never happens shows sign-in was never asked.
   const certificates = spyOn(globalThis, 'fetch').mockResolvedValue(
@@ -247,7 +252,10 @@ test('a command, a socket or a notification’s button that another site started
       headers: { ...headers, Upgrade: 'websocket' },
     });
     const button = new Request(`${SITE}/notifications/act`, { method: 'POST', headers });
+    // A query too, since `/api` asks every call as a POST.
+    const query = new Request(`${SITE}/api/accounts`, { method: 'POST', headers, body: '[]' });
     expect((await worker.fetch(command, env)).status).toBe(403);
+    expect((await worker.fetch(query, env)).status).toBe(403);
     expect((await worker.fetch(socket, env)).status).toBe(403);
     expect((await worker.fetch(button, env)).status).toBe(403);
   }
@@ -325,6 +333,97 @@ test('a notification’s button reaches only the signed-in member’s Mailroom, 
   // A failure of Cloudflare's leaves open whether the command ran, so it never reads as a refusal.
   const busy = await press({ action: 'archive', message: 'busy' });
   expect([busy.status, await busy.text()]).toEqual([503, 'Durable Object is overloaded.']);
+});
+
+/** Asks `/api/<name>` as the developer, from Trail Mix's own pages, naming someone else. */
+const askApi = (env: object, name: string, body: BodyInit | null, init: RequestInit = {}) =>
+  worker.fetch(
+    new Request(`${LOCAL}/api/${name}?member=eve@example.com`, {
+      method: 'POST',
+      headers: { ...SOMEONE_ELSE, 'Sec-Fetch-Site': 'same-origin' },
+      body,
+      ...init,
+    }),
+    env,
+  );
+
+test('every query and command answers at /api from the signed-in member’s Mailroom, and no cache keeps it', async () => {
+  const { env, did } = developer();
+  const query = await askApi(env, 'conversation', JSON.stringify(['first']));
+  expect([query.status, await query.json()]).toEqual([200, [{ conversation: 'first' }]]);
+  expect(query.headers.get('Server-Timing')).toMatch(/mailroom;dur=[\d.]+;desc="conversation"/);
+
+  // A command with nothing to answer answers null.
+  const command = await askApi(env, 'setFlags', JSON.stringify([[REF], { seen: true }]));
+  expect([command.status, await command.json()]).toEqual([200, null]);
+
+  expect(did).toEqual([
+    ['ada@example.com', JSON.stringify({ name: 'conversation', args: ['first'] })],
+    ['ada@example.com', JSON.stringify({ name: 'setFlags', args: [[REF], { seen: true }] })],
+  ]);
+  for (const response of [query, command]) {
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+  }
+});
+
+test('a command carrying files sends them to /api as form data, and the Mailroom gets their bytes', async () => {
+  const { env, calls } = developer();
+  const form = new FormData();
+  form.set('args', JSON.stringify([{ attachments: [{ $file: 0 }] }, null, 'save', false]));
+  form.set('file0', new File(['%PDF'], 'plan.pdf', { type: 'application/pdf' }));
+  const response = await askApi(env, 'saveDraft', form);
+
+  expect(response.status).toBe(200);
+  expect(calls).toEqual([
+    {
+      name: 'saveDraft',
+      args: [
+        {
+          attachments: [
+            {
+              name: 'plan.pdf',
+              type: 'application/pdf',
+              content: new TextEncoder().encode('%PDF'),
+            },
+          ],
+        },
+        null,
+        'save',
+        false,
+      ],
+    },
+  ]);
+});
+
+test('a call /api can’t read, or the Mailroom refuses, says why in plain text, apart from a failure of Cloudflare’s', async () => {
+  const { env, opened, did } = developer();
+  const unreadable = [
+    await askApi(env, 'erase', '[]'),
+    await askApi(env, 'accounts', '{"name":"eraseEverything"}'),
+    await askApi(env, 'setFlags', 'archive it'),
+  ];
+  const refused = await askApi(env, 'setFlags', JSON.stringify([['gone'], { seen: true }]));
+  // A failure of Cloudflare's leaves open whether the command ran, so it never reads as a refusal.
+  const busy = await askApi(env, 'setFlags', JSON.stringify([['busy'], { seen: true }]));
+  const got = await askApi(env, 'accounts', null, { method: 'GET' });
+
+  expect(unreadable.map(({ status }) => status)).toEqual([400, 400, 400]);
+  expect([refused.status, await refused.text()]).toEqual([
+    409,
+    'That message is no longer in this mailbox.',
+  ]);
+  expect([busy.status, await busy.text()]).toEqual([503, 'Durable Object is overloaded.']);
+  expect([got.status, got.headers.get('Allow')]).toEqual([405, 'POST']);
+  for (const response of [...unreadable, refused, busy, got]) {
+    expect(response.headers.get('Content-Type')).toBe('text/plain; charset=utf-8');
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+  }
+  // Only the calls it could read reached the Mailroom.
+  expect(opened).toEqual(['ada@example.com', 'ada@example.com']);
+  expect(did.map(([, what]) => JSON.parse(what) as { name: string })).toMatchObject([
+    { name: 'setFlags' },
+    { name: 'setFlags' },
+  ]);
 });
 
 test('an avatar comes only from the signed-in member’s Avatar cache, as an image that runs nothing', async () => {
@@ -470,10 +569,22 @@ test('a visitor to the demo is let in at their first call to a Mailroom, which i
 test('a visitor the demo has no room for is told so, and reaches no Mailroom and not the app', async () => {
   const { env, opened } = demo(false);
   reachedApp.length = 0;
-  for (const path of ['/_serverFn/query', '/updates', '/messages/personal/INBOX/1/7']) {
-    const response = await worker.fetch(new Request(`https://demo.example.com${path}`), env);
+  const DEMO = 'https://demo.example.com';
+  const requests = [
+    ...['/_serverFn/query', '/updates', '/messages/personal/INBOX/1/7'].map(
+      (path) => new Request(`${DEMO}${path}`),
+    ),
+    new Request(`${DEMO}/api/thisDevice`, {
+      method: 'POST',
+      headers: { 'Sec-Fetch-Site': 'same-origin' },
+      body: '[]',
+    }),
+  ];
+  for (const request of requests) {
+    const response = await worker.fetch(request, env);
     expect(response.status).toBe(429);
     expect(response.headers.get('Retry-After')).toBe('60');
+    expect(response.headers.get('Content-Type')).toBe('text/plain; charset=utf-8');
     expect(await response.text()).toContain('demo is full for now');
   }
   expect(opened).toEqual([]);
@@ -509,4 +620,26 @@ test('the demo takes only so many changes a minute from one network, and counts 
   expect((await worker.fetch(from('203.0.113.7', 'GET'), env)).status).toBe(200);
   expect((await worker.fetch(new Request('https://demo.example.com/'), env)).status).toBe(200);
   expect(Object.fromEntries(counted)).toEqual({ '203.0.113.7': 4, '198.51.100.1': 1 });
+});
+
+test('the demo counts a command asked of /api as a change, and a query asked of it as none', async () => {
+  const { env, counted } = demo(true, 1);
+  const page = await worker.fetch(new Request('https://demo.example.com/'), env);
+  const asked = (name: string) =>
+    new Request(`https://demo.example.com/api/${name}`, {
+      method: 'POST',
+      headers: {
+        Cookie: cookieOf(page),
+        'CF-Connecting-IP': '203.0.113.7',
+        'Sec-Fetch-Site': 'same-origin',
+      },
+      body: '[]',
+    });
+  const statuses = [];
+  for (const name of ['accounts', 'folders', 'outbox', 'eraseEverything', 'eraseEverything']) {
+    statuses.push((await worker.fetch(asked(name), env)).status);
+  }
+
+  expect(statuses).toEqual([200, 200, 200, 200, 429]);
+  expect(Object.fromEntries(counted)).toEqual({ '203.0.113.7': 2 });
 });

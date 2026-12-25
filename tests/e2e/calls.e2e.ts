@@ -69,3 +69,32 @@ test('a query’s response says where its time went, in names and times alone', 
     expect(part).toMatch(/^[a-z]+(;dur=\d+(\.\d)?)?(;desc="(accounts|[A-Z][a-z ]+)")?$/);
   }
 });
+
+/** What the Worker answers the page for a call to `/api`, as its status, caching and text. */
+const call = (page: Page, name: string, args: unknown[] | string) =>
+  page.evaluate(
+    async ({ name, args }) => {
+      const body = typeof args === 'string' ? args : JSON.stringify(args);
+      const response = await fetch(`/api/${name}`, { method: 'POST', body });
+      const cache = response.headers.get('Cache-Control');
+      return { status: response.status, cache, text: await response.text() };
+    },
+    { name, args },
+  );
+
+test('every query and command answers at /api in plain JSON, and nothing caches it', async () => {
+  const { page } = await trailMix();
+  const accounts = await call(page, 'accounts', []);
+  const [personal] = JSON.parse(accounts.text) as { id: string; name: string }[];
+  const inbox = await call(page, 'conversations', [{ in: 'inbox' }]);
+  const command = await call(page, 'setLightPaper', [personal!.id, 'rae@example.com', false]);
+
+  expect(personal).toMatchObject({ name: 'Personal' });
+  expect(JSON.parse(inbox.text)).toMatchObject({ at: 0, total: expect.any(Number) as number });
+  expect(command).toMatchObject({ status: 200, text: 'null' });
+  expect(await call(page, 'erase', [])).toMatchObject({ status: 400, text: REFUSED });
+  expect(await call(page, 'accounts', 'everything')).toMatchObject({ status: 400 });
+  for (const answer of [accounts, inbox, command]) {
+    expect(answer).toMatchObject({ status: 200, cache: 'no-store' });
+  }
+});

@@ -2,6 +2,7 @@ import start from '@tanstack/react-start/server-entry';
 import type { Mailroom, Timed } from '../features/mailroom/client/contract.ts';
 import { readAvatarPath, readMessagePath } from '../features/mailroom/client/urls.ts';
 import { setupPage, signInFor } from './access.ts';
+import { api, readApiPath } from './routes/api.ts';
 import { demoImages, proxyImage } from './routes/images.ts';
 import { serveAvatar } from './routes/avatars.ts';
 import { serveMessageBytes } from './routes/messages.ts';
@@ -34,9 +35,11 @@ export default {
     if (!isFromTrailMix(request)) return new Response('Forbidden', { status: 403 });
     const message = readMessagePath(url.pathname);
     const avatar = readAvatarPath(url.pathname);
+    const called = readApiPath(url.pathname);
     // Everything but the page and remote images reaches the member's Mailroom, which may make one.
     const reachesMailroom =
       (message ?? avatar) !== null ||
+      called?.kind !== undefined ||
       /^\/(?:_serverFn\/|updates$|notifications\/act$)/.test(url.pathname);
     const signed = await signIn(request, { reachesMailroom });
     if (signed instanceof Response) return signed;
@@ -48,7 +51,8 @@ export default {
     ];
     const answer = (response: Response) =>
       finished(response, setCookie, [...timing, { name: 'worker', ms: performance.now() - begun }]);
-    if (reachesMailroom && !(await isChangeAllowed(env.VISITOR_CHANGES, request))) {
+    const isQuery = called?.kind === 'query';
+    if (reachesMailroom && !(await isChangeAllowed(env.VISITOR_CHANGES, request, isQuery))) {
       return answer(tooManyChanges());
     }
 
@@ -58,7 +62,7 @@ export default {
       if (!isLetIn) throw new Error('The demo’s gate hasn’t let this visitor in.');
       return env.MAILROOM.getByName(member);
     };
-    // How the app and a notification's buttons ask the Mailroom its queries and commands.
+    // How the app, `/api` and a notification's buttons ask the Mailroom its queries and commands.
     const asking = {
       // Workers' RPC types widen tuples, such as a body's headers, to arrays, though each arrives
       // as sent, so the app takes the stub as the contract says.
@@ -67,6 +71,7 @@ export default {
       received,
       waitUntil: (work: Promise<unknown>) => ctx.waitUntil(work),
     };
+    if (called) return answer(await api(request, called, asking));
     if (url.pathname === '/updates') return answer(await updates(request, mailroom()));
     if (message) return answer(await serveMessageBytes(message, mailroom()));
     if (avatar) return answer(await serveAvatar(avatar, mailroom()));

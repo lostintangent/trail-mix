@@ -35,14 +35,16 @@ function token({
   audience = AUD,
   expires = '5m',
   key = () => accessKey,
+  claims = {},
 }: {
   email?: string;
   issuer?: string;
-  audience?: string;
+  audience?: string | string[];
   expires?: string | number;
   key?: () => CryptoKey;
+  claims?: Record<string, unknown>;
 } = {}) {
-  return new SignJWT({ email })
+  return new SignJWT({ ...claims, email })
     .setProtectedHeader({ alg: 'RS256', kid: 'access' })
     .setIssuer(issuer)
     .setAudience(audience)
@@ -68,6 +70,21 @@ test('a token Access signed for this application names its member', async () => 
   expect(await member(ACCESS, request({ 'Cf-Access-Jwt-Assertion': signed }))).toBe(
     'ada@example.com',
   );
+});
+
+test('a token Access signed for the iPhone app’s bearer names its member, as a cookie’s does', async () => {
+  // As one real sign-in through Access's Managed OAuth showed it.
+  const oauth = {
+    type: 'app',
+    oauth: { client_id: 'registered', client_redirect_uri: 'mx.trl.trailmix:/oauth/callback' },
+  };
+  const bearer = await token({ audience: [AUD], claims: oauth });
+  expect(await member(ACCESS, request({ 'Cf-Access-Jwt-Assertion': bearer }))).toBe(
+    'ada@example.com',
+  );
+
+  const elsewhere = await token({ audience: ['another-application'], claims: oauth });
+  expect(await member(ACCESS, request({ 'Cf-Access-Jwt-Assertion': elsewhere }))).toBeUndefined();
 });
 
 test('the team domain may be pasted as Cloudflare shows it, as an address', async () => {
@@ -301,7 +318,7 @@ describe('a visitor to the public demo', () => {
     const response = refused as Response;
     expect([response.status, response.headers.get('Content-Type')]).toEqual([
       429,
-      'text/html; charset=utf-8',
+      'text/plain; charset=utf-8',
     ]);
     expect(await response.text()).toContain('Trail Mix’s demo is full for now');
     // The page still loads, for the app to say so too.
