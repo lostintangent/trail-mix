@@ -32,23 +32,28 @@ export const ICON_FOLDER = join(PUBLIC, 'icons');
 /** The hash of the drawings the committed PNGs came from, kept here so it isn't served. */
 export const SOURCE_HASH = join(import.meta.dir, 'icons.sha256');
 
-/** The favicon's background: a 32-unit square with rounded corners, in one color. */
-const BACKGROUND = /<rect width="32" height="32" rx="[\d.]+" fill="([^"]+)"\/>/;
+/** The favicon's square, from its `<svg>` tag's view box. */
+const SQUARE = /^<svg [^>]*viewBox="0 0 (\d+) \1"[^>]*>/;
+/** The favicon's background: its rounded square, in one fill, which may be a gradient's. */
+const BACKGROUND = /<path id="background" fill="([^"]+)" d="[^"]+"\/>/;
 
 /** The drawing of one icon, as SVG. */
 function drawingOf(favicon: string, { isFullBleed, scale }: Icon): string {
   if (!isFullBleed) return favicon.trim();
+  const square = SQUARE.exec(favicon.trim());
   const background = BACKGROUND.exec(favicon);
-  if (!background) throw new Error('favicon.svg has no 32-unit background square to fill.');
+  if (!square || !background) throw new Error('favicon.svg has no square background to fill.');
+  const side = Number(square[1]);
+  const middle = side / 2;
   const mark = favicon
-    .replace(background[0], '')
     .trim()
-    .replace(/^<svg[^>]*>/, '')
-    .replace(/<\/svg>$/, '');
+    .slice(square[0].length)
+    .replace(/<\/svg>$/, '')
+    .replace(background[0], '');
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">` +
-    `<rect width="32" height="32" fill="${background[1]}"/>` +
-    `<g transform="translate(16 16) scale(${scale}) translate(-16 -16)">${mark}</g></svg>`
+    `${square[0]}<rect width="${side}" height="${side}" fill="${background[1]}"/>` +
+    `<g transform="translate(${middle} ${middle}) scale(${scale}) translate(-${middle} -${middle})">` +
+    `${mark}</g></svg>`
   );
 }
 

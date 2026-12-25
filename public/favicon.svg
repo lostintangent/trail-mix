@@ -1,5 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="8" fill="#2c57cd"/>
-  <rect x="6.5" y="9.5" width="19" height="13" rx="2" fill="none" stroke="#fbfaf7" stroke-width="2.25" stroke-linejoin="round"/>
-  <path d="M7 10.5l9 7 9-7" fill="none" stroke="#fbfaf7" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- The iPhone app's icon, flat: a fox folded into an envelope on its Dark plum. -->
+  <defs>
+    <linearGradient id="plum" x2="0" y1=".1" y2=".9">
+      <stop stop-color="#43294b"/>
+      <stop offset="1" stop-color="#180c1d"/>
+    </linearGradient>
+    <filter id="shadow" x="-15%" y="-10%" width="130%" height="140%">
+      <feDropShadow dy="28" stdDeviation="26" flood-opacity=".15"/>
+    </filter>
+  </defs>
+  <!-- iOS's continuous corners, which the full-bleed icons fill out to the edges. -->
+  <path id="background" fill="url(#plum)" d="M601.6 0c147.9 0 221.8 0 278.3 28.8a264 264 0 0 1 115.4 115.4c28.8 56.5 28.8 130.4 28.8 278.3V601.6c0 147.9 0 221.8 -28.8 278.3a264 264 0 0 1 -115.4 115.4c-56.5 28.8 -130.4 28.8 -278.3 28.8H422.4c-147.9 0 -221.8 0 -278.3 -28.8a264 264 0 0 1 -115.4 -115.4c-28.8 -56.5 -28.8 -130.4 -28.8 -278.3V422.4c0 -147.9 0 -221.8 28.8 -278.3a264 264 0 0 1 115.4 -115.4c56.5 -28.8 130.4 -28.8 278.3 -28.8Z"/>
+  <path fill="#e4622a" d="M183 439C164 350 176 221 207 166C214 152 224 150 238 157C304 190 378 255 423 318L351 427ZM841 439C860 350 848 221 817 166C810 152 800 150 786 157C720 190 646 255 601 318L673 427Z"/>
+  <path fill="#5b2835" d="M219 374C211 317 219 259 234 215C236 209 240 206 246 210C296 241 336 277 380 334ZM805 374C813 317 805 259 790 215C788 209 784 206 778 210C728 241 688 277 644 334Z"/>
+  <rect x="158" y="320" width="708" height="492" rx="100" fill="#e3ceb5"/>
+  <path fill="#fff6e2" d="M177 771L465 538Q512 502 559 538L847 771Q817 812 766 812H258Q207 812 177 771Z"/>
+  <!-- The cheeks are the flap's cream, so their shadow is what shows where the flap ends. -->
+  <g filter="url(#shadow)">
+    <path fill="#fff6e2" d="M158 414C158 304 342 279 512 279C682 279 866 304 866 414Q866 442 838 464L561 673Q512 710 463 673L186 464Q158 442 158 414Z"/>
+    <path fill="#f07133" d="M158 417C158 306 342 278 512 278C682 278 866 306 866 417C737 446 635 522 551 632Q512 684 473 632C389 522 287 446 158 417Z"/>
+    <path fill="#261c28" d="M456 600C456 569 568 569 568 600C568 629 530 660 512 660C494 660 456 629 456 600Z"/>
+    <path fill="#725055" d="M477 601Q478 589 507 591Q517 594 507 600L484 607Q476 609 477 601Z"/>
+    <ellipse fill="#261c28" cx="379" cy="431" rx="32" ry="39"/>
+    <ellipse fill="#261c28" cx="645" cy="431" rx="32" ry="39"/>
+    <circle fill="#fff5de" cx="369" cy="417" r="10"/>
+    <circle fill="#fff5de" cx="635" cy="417" r="10"/>
+  </g>
 </svg>
