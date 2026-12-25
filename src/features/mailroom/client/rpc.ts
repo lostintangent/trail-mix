@@ -1,81 +1,44 @@
-import { createServerFn } from '@tanstack/react-start';
-import { ask, askCommand, isCloudflareFailure } from './ask.ts';
-import { isRefusal } from './failed.ts';
-import {
-  COMMANDS,
-  QUERIES,
-  readCall,
-  receivedCall,
-  sendable,
-  type Call,
-  type Commands,
-  type Queries,
-} from './contract.ts';
+import { isRefusal, saysLapsed } from './failed.ts';
+import { COMMANDS, QUERIES, sendable, type Commands, type Queries } from './contract.ts';
 
 /**
- * The two server functions every query and command travels through. A query is a GET, since it
- * changes nothing. A command is a POST, which the Worker accepts only from Trail Mix's own pages,
- * and one that carries files travels as form data. Their results are typed by the contract, which
- * holds only plain data.
+ * The browser's Mailroom: every query and command, typed as the contract has them, each asked as
+ * `POST /api/<call>`, as the iPhone app asks it. Only an answer the Worker sent as ok is the
+ * call's, so nothing else, such as Access's answer to a lapsed sign-in, passes for one. Nothing on
+ * `/api` redirects but Access, so a redirect isn't followed, and says the sign-in has lapsed.
  */
-const query = createServerFn({ method: 'GET', strict: { output: false } })
-  .validator((input: Call<string>) => readCall(QUERIES, input))
-  .handler(({ data, context }) => answering(ask(context, data)));
-
-const command = createServerFn({ method: 'POST', strict: { output: false } })
-  // Either a call as JSON or, carrying files, as form data. `receivedCall` reads both.
-  .validator((input: unknown) => receivedCall(COMMANDS, input))
-  .handler(({ data, context }) => answering(askCommand(context, data)));
+export const mailroom = Object.fromEntries(
+  [...QUERIES, ...COMMANDS].map((name) => [name, (...args: unknown[]) => asked(name, args)]),
+) as unknown as Queries & Commands;
 
 /**
- * A call's answer, which says when it failed whether the Mailroom refused it. The server function
- * answers a refusal 200, with the error's message alone, so a failure of Cloudflare's, which leaves
- * open whether the call ran, goes instead as a 503 of its own, with its message.
+ * A call that failed, with the status of the Worker's answer if one came, whether that answer
+ * refused it, so that asking again would only be refused again, and whether it said the member's
+ * sign-in has lapsed, which asking again changes once they sign in again.
  */
-async function answering(answer: Promise<unknown>): Promise<unknown> {
-  try {
-    return await answer;
-  } catch (error) {
-    if (!isCloudflareFailure(error)) throw error;
-    // eslint-disable-next-line @typescript-eslint/only-throw-error -- Start answers with a thrown Response.
-    throw new Response(error instanceof Error ? error.message : '', { status: 503 });
-  }
-}
+export type Unanswered = Error & { status?: number; isRefused?: boolean; isLapsed?: true };
 
-/**
- * The browser's Mailroom: every query and command, typed as the contract has them. A call that
- * fails carries the status the Worker answered it with, as `status`, when it answered at all.
- */
-export const mailroom = Object.fromEntries([
-  ...QUERIES.map((name) => [
-    name,
-    (...args: unknown[]) => answered((fetch) => query({ data: { name, args }, fetch })),
-  ]),
-  ...COMMANDS.map((name) => [
-    name,
-    (...args: unknown[]) => answered((fetch) => command({ data: sendable({ name, args }), fetch })),
-  ]),
-]) as unknown as Queries & Commands;
-
-/**
- * A call that failed, with the status of the Worker's answer if one came, and whether that answer
- * refused it, so that asking again would only be refused again.
- */
-export type Unanswered = Error & { status?: number; isRefused?: boolean };
-
-/** Makes a call, noting on the error a failed one brings what answer came back for it. */
-async function answered<T>(
-  call: (fetch: (...args: Parameters<typeof globalThis.fetch>) => Promise<Response>) => Promise<T>,
-): Promise<T> {
+/** Asks a call, noting on the error a failed one brings what answer came back for it. */
+async function asked(name: string, args: readonly unknown[]): Promise<unknown> {
+  const body = sendable(args);
   let response: Response | undefined;
   try {
-    return await call(async (...args) => (response = await fetch(...args)));
-  } catch (thrown) {
-    // A 503 of the Worker's own comes as the response itself.
-    const error =
-      thrown instanceof Response ? new Error(await thrown.text().catch(() => '')) : thrown;
+    response = await fetch(`/api/${name}`, {
+      method: 'POST',
+      ...(typeof body === 'string' && { headers: { 'Content-Type': 'application/json' } }),
+      body,
+      redirect: 'manual',
+    });
+    // A call with nothing to answer answers null, since JSON has no undefined.
+    if (response.ok) return ((await response.json()) as unknown) ?? undefined;
+    throw new Error(await response.text());
+  } catch (error) {
     if (error instanceof Error && response) {
-      if (!response.ok) Object.assign(error, { status: response.status });
+      // A redirect the browser didn't follow is opaque, and has no status.
+      if (!response.ok && response.type !== 'opaqueredirect') {
+        Object.assign(error, { status: response.status });
+      }
+      if (saysLapsed(response)) Object.assign(error, { isLapsed: true });
       Object.assign(error, { isRefused: isRefusal(response, error) });
     }
     throw error;

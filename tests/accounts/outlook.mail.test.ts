@@ -103,7 +103,9 @@ for (const [size, options] of Object.entries(SIZES)) {
       const page = await open();
       const answered: Promise<string>[] = [];
       page.on('response', (response: Response) => {
-        if (response.url().includes('/_serverFn/')) answered.push(response.text().catch(() => ''));
+        if (new URL(response.url()).pathname.startsWith('/api/')) {
+          answered.push(response.text().catch(() => ''));
+        }
       });
       await startSigningIn(page);
       const step = page.getByRole('region', { name: 'Signing in at Microsoft' });

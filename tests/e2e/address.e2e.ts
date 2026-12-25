@@ -1,7 +1,7 @@
 import { expect } from 'bun:test';
 import type { BrowserContextOptions, Page } from 'playwright';
 import { DWELL_MS } from '../../src/features/workbench/ui/useReadMark.ts';
-import { goTo, hold, reader, shownSubject } from './helpers.ts';
+import { callOf, goTo, hold, reader, shownSubject } from './helpers.ts';
 import { SIZES, suite } from './suite.ts';
 
 /**
@@ -140,9 +140,7 @@ test('a conversation deep in its list opens at its page, its row in sight, and J
 
   // Back before the page holding the row arrives still waits for it, and then shows the row.
   const early = await (await app.context(SIZES.phone)).newPage();
-  const around = await hold(early, (request) =>
-    decodeURIComponent(request.url()).includes('"around"'),
-  );
+  const around = await hold(early, (request) => !!request.postData()?.includes('"around"'));
   await watchTop(early);
   await early.goto(deep);
   await subject(early).waitFor();
@@ -411,10 +409,10 @@ test('the member’s own choice wins over the view’s newest, however late its 
   const page = await open(SIZES.desktop);
   /** Holds the view's first page until released. */
   const list = (view: string) =>
-    hold(page, (request) => {
-      const asked = decodeURIComponent(request.url());
-      return asked.includes('"conversations"') && asked.includes(view);
-    });
+    hold(
+      page,
+      (request) => callOf(request) === 'conversations' && !!request.postData()?.includes(view),
+    );
 
   // A new message begun while Drafts' list is on its way stays open once the list comes.
   let held = await list('drafts');

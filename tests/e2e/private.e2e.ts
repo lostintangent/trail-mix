@@ -9,7 +9,6 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
-import { fromCrossJSON, toJSON, type SerovalNode } from 'seroval';
 import {
   isBundle,
   refOf,
@@ -19,7 +18,7 @@ import {
 import type { Page } from '../../src/features/mailroom/client/contract.ts';
 import { messageUrl, partUrl } from '../../src/features/mailroom/client/urls.ts';
 import { until } from '../until.ts';
-import { serverFunctionIds, startPreview, type Preview } from './preview.ts';
+import { startPreview, type Preview } from './preview.ts';
 
 const AUD = 'trail-mix-private';
 const ADA = 'ada@example.com';
@@ -83,26 +82,17 @@ const as = async (email: string) => ({
 
 /** A query, as the browser's `rpc.ts` asks it, and its answer or the status that refused it. */
 async function ask<T>(email: string, name: string, ...args: unknown[]): Promise<T> {
-  const url = new URL(`/_serverFn/${serverFunctionIds().query}`, preview.url);
-  url.searchParams.set('payload', JSON.stringify(toJSON({ data: { name, args } })));
-  const response = await fetch(url, {
-    headers: { ...(await as(email)), 'x-tsr-serverFn': 'true' },
+  const response = await fetch(new URL(`/api/${name}`, preview.url), {
+    method: 'POST',
+    headers: await as(email),
+    body: JSON.stringify(args),
   });
   // A refusal says what the Worker answered, so one that happens once can be told apart.
   if (!response.ok) {
     const said = (await response.text()).slice(0, 500);
     throw new Error(`${name} was refused with ${response.status}: ${said}`);
   }
-  // Start sends the handler's result under `result`, or what it threw under `error`, in a form of
-  // its own, whose message is plain.
-  const text = await response.text();
-  const refusal = /^\{"t":10,"i":0,"p":\{"k":\["error"\].*?"message":\{"t":1,"s":"([^"]*)"/.exec(
-    text,
-  );
-  if (refusal) throw new Error(`${name} was refused: ${refusal[1]}`);
-  const node = JSON.parse(text) as SerovalNode;
-  const answer: { result: T } = fromCrossJSON(node, { refs: new Map() });
-  return answer.result;
+  return (await response.json()) as T;
 }
 
 /** The status of a request for a message's bytes, as an image or a download asks for them. */
@@ -133,7 +123,7 @@ describe('Two members of one deployment', () => {
     // The second, asking by the same refs, reaches none of it, through any route.
     expect(await ask(BEA, 'conversation', row.id)).toEqual([]);
     await expect(ask(BEA, 'body', ref)).rejects.toThrow(
-      'body was refused: That message is no longer in this mailbox.',
+      'body was refused with 409: That message is no longer in this mailbox.',
     );
     expect([await bytes(BEA, messageUrl(ref)), await bytes(BEA, partUrl(ref, attachment))]).toEqual(
       [404, 404],

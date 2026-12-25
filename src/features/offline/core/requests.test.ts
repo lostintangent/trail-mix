@@ -24,7 +24,7 @@ describe('what the worker answers', () => {
 
   test('queries, commands, the socket, message parts, images and anything unknown go to the network', () => {
     for (const path of [
-      '/_serverFn/abc?payload=%7B%7D',
+      '/api/accounts',
       '/updates',
       '/messages/personal/INBOX/1/2',
       '/images?url=https%3A%2F%2Fexample.org%2Fa.png',
@@ -35,7 +35,7 @@ describe('what the worker answers', () => {
   });
 
   test('nothing but a GET from its own origin is answered', () => {
-    expect(ask('/_serverFn/abc', { method: 'POST' })).toBe('network');
+    expect(ask('/api/accounts', { method: 'POST' })).toBe('network');
     expect(ask('/', { method: 'POST', mode: 'navigate' })).toBe('network');
     expect(ask('https://cdn.example.org/assets/main-abc123.js')).toBe('network');
     expect(ask('https://team.cloudflareaccess.com/', { mode: 'navigate' })).toBe('network');

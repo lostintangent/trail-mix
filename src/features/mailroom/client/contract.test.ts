@@ -1,14 +1,9 @@
 import { expect, test } from 'bun:test';
-import {
-  COMMANDS,
-  MAX_FILE_BYTES,
-  QUERIES,
-  readCall,
-  receivedCall,
-  sendable,
-  type Call,
-  type CommandName,
-} from './contract.ts';
+import { COMMANDS, MAX_FILE_BYTES, QUERIES, readCall, receivedCall, sendable } from './contract.ts';
+
+/** A call as a client asks it of `/api/<name>`. */
+const asked = (name: string, body: string | FormData) =>
+  new Request(`https://mail.example.com/api/${name}`, { method: 'POST', body });
 
 test('a query or command on the contract reaches the Mailroom with its arguments', () => {
   const view = { in: 'inbox' };
@@ -33,7 +28,7 @@ test('nothing else a Durable Object answers can be called from a browser', () =>
   }
 });
 
-// Queries travel as GET, which the Worker lets through without asking which site sent it.
+// The demo counts no query as a change, so a command can't pass for one.
 test('a command can’t travel as a query', () => {
   for (const name of COMMANDS) {
     expect(() => readCall(QUERIES, { name, args: [] })).toThrow(TypeError);
@@ -54,15 +49,15 @@ test('a call that isn’t a name and a list of arguments is refused', () => {
 
 test('a call carrying files travels as form data and reaches the Mailroom with their bytes', async () => {
   const image = new File([new Uint8Array([137, 80, 78, 71])], 'chart.png', { type: 'image/png' });
-  const notes = new File(['Bring a jacket.'], 'notes.txt', { type: 'text/plain' });
+  const plan = new File(['%PDF'], 'plan.pdf', { type: 'application/pdf' });
   const draft = {
     subject: 'Lunch',
-    attachments: [{ file: image, contentId: 'chart@trailmix.invalid' }, { file: notes }],
+    attachments: [{ file: image, contentId: 'chart@trailmix.invalid' }, { file: plan }],
   };
-  const sent = sendable({ name: 'saveDraft', args: [draft, { uid: 7 }] });
+  const sent = sendable([draft, { uid: 7 }]);
   expect(sent).toBeInstanceOf(FormData);
 
-  expect(await receivedCall(COMMANDS, sent)).toEqual({
+  expect(await receivedCall(COMMANDS, 'saveDraft', asked('saveDraft', sent))).toEqual({
     name: 'saveDraft',
     args: [
       {
@@ -78,9 +73,9 @@ test('a call carrying files travels as form data and reaches the Mailroom with t
           },
           {
             file: {
-              name: 'notes.txt',
-              type: 'text/plain',
-              content: new TextEncoder().encode('Bring a jacket.'),
+              name: 'plan.pdf',
+              type: 'application/pdf',
+              content: new TextEncoder().encode('%PDF'),
             },
           },
         ],
@@ -90,43 +85,46 @@ test('a call carrying files travels as form data and reaches the Mailroom with t
   });
 });
 
-test('an optional argument left out of a call carrying files arrives left out, not as null', async () => {
+test('an optional argument left out of a call arrives left out, not as null', async () => {
   const notes = new File(['Bring a jacket.'], 'notes.txt', { type: 'text/plain' });
-  const sent = sendable({
-    name: 'saveDraft',
-    args: [{ attachments: [{ file: notes }] }, undefined],
+  const sent = sendable([{ attachments: [{ file: notes }] }, undefined]);
+  expect((await receivedCall(COMMANDS, 'saveDraft', asked('saveDraft', sent))).args).toHaveLength(
+    1,
+  );
+});
+
+test('a call without files travels as a JSON array of its arguments', async () => {
+  const args = [[{ uid: 1 }], { seen: true }];
+  expect(sendable(args)).toBe(JSON.stringify(args));
+  expect(await receivedCall(COMMANDS, 'setFlags', asked('setFlags', sendable(args)))).toEqual({
+    name: 'setFlags',
+    args,
   });
-  expect((await receivedCall(COMMANDS, sent)).args).toHaveLength(1);
 });
 
-test('a call without files travels as it is', async () => {
-  const call: Call<CommandName> = { name: 'setFlags', args: [[{ uid: 1 }], { seen: true }] };
-  expect(sendable(call)).toBe(call);
-  expect(await receivedCall(COMMANDS, call)).toEqual(call);
-});
-
-const form = (call: unknown, files: File[] = []) => {
+/** Form data as `sendable` would send `args` and `files`. */
+const form = (args: unknown[], files: File[] = []) => {
   const data = new FormData();
-  data.set('call', JSON.stringify(call));
+  data.set('args', JSON.stringify(args));
   files.forEach((file, n) => data.set(`file${n}`, file));
   return data;
 };
 
 test('form data gets no further than JSON would', async () => {
-  await expect(receivedCall(COMMANDS, form({ name: 'source', args: [] }))).rejects.toThrow(
+  await expect(receivedCall(COMMANDS, 'source', asked('source', form([])))).rejects.toThrow(
     TypeError,
   );
 });
 
 test('a call can’t name a file it didn’t send', async () => {
   await expect(
-    receivedCall(COMMANDS, form({ name: 'saveDraft', args: [{ file: { $file: 1 } }] })),
+    receivedCall(COMMANDS, 'saveDraft', asked('saveDraft', form([{ file: { $file: 1 } }]))),
   ).rejects.toThrow(TypeError);
 });
 
 test('the files on one call can’t outgrow what a Durable Object call holds', async () => {
   const big = new File([new Uint8Array(MAX_FILE_BYTES + 1)], 'big.bin');
   await expect(
-    receivedCall(COMMANDS, form({ name: 'saveDraft', args: [{ file: { $file: 0 } }] }, [big])),
+    receivedCall(COMMANDS, 'saveDraft', asked('saveDraft', form([{ file: { $file: 0 } }], [big]))),
   ).rejects.toThrow(TypeError);
 });

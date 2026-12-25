@@ -20,6 +20,14 @@ export function isUnreached(error: unknown): boolean {
   return error instanceof TypeError && UNREACHED.test(error.message.trim());
 }
 
+/**
+ * Whether a request was answered that its sign-in has lapsed, as the error its caller made of that
+ * answer marks it. Asking again changes nothing until the member signs in again.
+ */
+export function isLapsed(error: unknown): boolean {
+  return (error as { isLapsed?: unknown } | null | undefined)?.isLapsed === true;
+}
+
 /** What Chromium, Firefox and Safari say when a fetch gets no answer. */
 const UNREACHED =
   /^(?:Failed to fetch|NetworkError when attempting to fetch resource\.|Load failed)$/;

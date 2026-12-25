@@ -1,4 +1,4 @@
-import { COMMANDS, QUERIES, receivedCall } from '../client/contract.ts';
+import { COMMANDS, QUERIES, isOneOf, receivedCall } from '../client/contract.ts';
 import type { MessageRef } from '../../mail/core/index.ts';
 import { HOST_FILING_SECONDS } from '../../outbox/core/index.ts';
 import type { MailProvider, Preset, PresetName } from '../../providers/index.ts';
@@ -7,8 +7,9 @@ import { REREAD, SWEEP_BODIES } from './schema.ts';
 
 /**
  * The Mailroom on workerd, for tests. A path's first segment names the member, standing in for the
- * Worker's sign-in, which `src/server` proves. `POST /<member>/call` runs a query or command,
- * `/<member>/updates` opens the hint socket, and the subclass adds what a test needs to look inside.
+ * Worker's sign-in, which `src/server` proves. `POST /<member>/call/<name>` runs a query or command,
+ * its arguments sent as a browser sends them to `/api`, `/<member>/updates` opens the hint socket,
+ * and the subclass adds what a test needs to look inside.
  */
 export class TestMailroom extends Mailroom {
   private readonly wakes: Wake[] = [];
@@ -380,30 +381,30 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const received = Date.now();
     const url = new URL(request.url);
-    const [, member, action] = url.pathname.split('/');
+    const [, member, action, name = ''] = url.pathname.split('/');
     if (!member) return new Response('The Mailroom, for tests.');
     const mailroom = env.MAILROOM.getByName(member);
     if (action === 'updates') {
       return mailroom.fetch(new Request(url, { headers: { Upgrade: 'websocket' } }));
     }
     if (action === 'call' && request.method === 'POST') {
-      // A call carrying files crosses as it does from a browser, its files read into bytes.
-      const { name, args } = request.headers.get('Content-Type')?.startsWith('multipart/form-data')
-        ? await receivedCall(COMMANDS, await request.formData())
-        : await request.json<{ name: string; args: unknown[] }>();
       const methods = mailroom as unknown as Record<
         string,
         (...args: unknown[]) => Promise<unknown>
       >;
-      // A query or command reaches the Mailroom as the Worker sends it. The rest are a test's own.
-      const isAsked =
-        (QUERIES as readonly string[]).includes(name) ||
-        (COMMANDS as readonly string[]).includes(name);
+      // A query or command reaches the Mailroom as the Worker sends it, its files read into bytes.
+      // The rest are a test's own.
+      const isAsked = isOneOf([...QUERIES, ...COMMANDS], name);
       try {
         const value = isAsked
-          ? ((await methods.answer!({ name, args }, Date.now(), received)) as { value: unknown })
-              .value
-          : await methods[name]!(...args);
+          ? (
+              (await methods.answer!(
+                await receivedCall([...QUERIES, ...COMMANDS], name, request),
+                Date.now(),
+                received,
+              )) as { value: unknown }
+            ).value
+          : await methods[name]!(...(await request.json<unknown[]>()));
         return Response.json({ value: value ?? null });
       } catch (error) {
         return Response.json({ error: error instanceof Error ? error.message : String(error) });

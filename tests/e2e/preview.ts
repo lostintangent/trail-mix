@@ -180,25 +180,6 @@ function* inputsIn(root: string): Generator<string> {
   }
 }
 
-/** The built Worker's server function ids, by the name of the function in `rpc.ts`. */
-export function serverFunctionIds(build: Build = BUILDS.app): Record<string, string> {
-  const server = join(ROOT, build.directory, 'server');
-  const ids: Record<string, string> = {};
-  for (const file of readdirSync(server, { recursive: true, encoding: 'utf8' })) {
-    if (!file.endsWith('.js')) continue;
-    for (const [, id = '', name = ''] of readFileSync(join(server, file), 'utf8').matchAll(
-      MANIFEST_ENTRY,
-    )) {
-      ids[name] = id;
-    }
-  }
-  if (Object.keys(ids).length === 0) throw new Error('The build has no server function manifest.');
-  return ids;
-}
-
-/** An entry of Start's manifest: `"<id>": { functionName: "<name>_createServerFn_handler"`. */
-const MANIFEST_ENTRY = /"(\w+)":\s*\{\s*functionName:\s*"(\w+)_createServerFn_handler"/g;
-
 /** The variables `dev.vars.example` sets, as a fresh clone copies them. */
 function exampleVars(): Record<string, string> {
   const lines = readFileSync(join(ROOT, 'dev.vars.example'), 'utf8').split('\n');

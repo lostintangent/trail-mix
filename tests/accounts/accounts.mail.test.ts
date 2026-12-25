@@ -95,10 +95,9 @@ for (const [size, options] of Object.entries(SIZES)) {
       expect(await page.getByRole('textbox', { name: 'IMAP port' }).count()).toBe(0);
 
       // The command is stopped here, so no test reaches Zoho.
-      const asked: string[] = [];
-      await page.route('**/_serverFn/**', async (route) => {
-        if (route.request().method() !== 'POST') return route.fallback();
-        asked.push(route.request().postData() ?? '');
+      const asked: unknown[][] = [];
+      await page.route('**/api/addAccount', async (route) => {
+        asked.push(JSON.parse(route.request().postData() ?? '[]') as unknown[]);
         await route.abort();
       });
       await page.getByRole('textbox', { name: 'Address' }).fill('sam@trl.example');
@@ -109,11 +108,13 @@ for (const [size, options] of Object.entries(SIZES)) {
       // The form's own alert. Toasts keep an empty one of their own once they load.
       await page.getByRole('alert').filter({ hasText: 'The account wasn’t added.' }).waitFor();
       // The call as the page sent it, with the typed names, Zoho's ports and TLS, and no other host.
-      const setup = asked.find((body) => body.includes('addAccount')) ?? '';
-      expect(setup).toContain('"s":"zoho"');
-      expect(setup).toContain('"s":"imap.zoho.com"},{"t":0,"s":993}');
-      expect(setup).toContain('"s":"smtp.zoho.com"},{"t":0,"s":465}');
-      expect(setup).not.toContain(PRESETS.zoho.imap.host);
+      const [setup] = asked[0] ?? [];
+      expect(setup).toMatchObject({
+        preset: 'zoho',
+        imap: { host: 'imap.zoho.com', port: 993, secure: true },
+        smtp: { host: 'smtp.zoho.com', port: 465, secure: true },
+      });
+      expect(JSON.stringify(setup)).not.toContain(PRESETS.zoho.imap.host);
     }, 30_000);
 
     test('an account added from the first-run screen opens on its mail, here and on another device, and its password is nowhere', async () => {

@@ -4,7 +4,18 @@ import type { Locator, Page, Request } from 'playwright';
 import { REST_MS } from '../../src/features/reader/core/rest.ts';
 import { bareSubject } from '../../src/features/reader/core/subject.ts';
 import { expectUsable } from './usable.ts';
-import { bodiesShown, chipsIn, goTo, hold, reader, slow } from './helpers.ts';
+import {
+  argsOf,
+  bodiesShown,
+  callOf,
+  chipsIn,
+  goTo,
+  hold,
+  isCommand,
+  isQuery,
+  reader,
+  slow,
+} from './helpers.ts';
 import { RESULTS, SIZES, suite } from './suite.ts';
 import { until } from '../until.ts';
 
@@ -288,7 +299,7 @@ test('verified list mail offers to unsubscribe in one click, and says whether th
   const mail = sheet.locator('iframe');
   const mailTop = async () => (await mail.boundingBox())?.y;
   const before = await mailTop();
-  const commands = await hold(page, (request) => request.method() === 'POST');
+  const commands = await hold(page, isCommand);
   await offer.click();
   await said('Unsubscribing…');
   expect(await mailTop()).toBe(before);
@@ -441,10 +452,7 @@ test('on a phone, a sheet keeps its time whole, and a new message’s title sits
 
 test('a conversation the Mailroom won’t give says so under its subject, and Try again opens it', async () => {
   const page = await open({ ...SIZES.desktop, colorScheme: 'light' });
-  await page.route('**/_serverFn/**', async (route) => {
-    const asked = decodeURIComponent(route.request().url());
-    await (asked.includes('"conversation"') ? route.abort() : route.fallback());
-  });
+  await page.route('**/api/conversation', (route) => route.abort());
   await row(page, 'Trip photos').click();
   // The empty reader would say no conversation is open, though one is chosen.
   await reader(page)
@@ -605,7 +613,7 @@ test('an older message’s body is asked for as the pointer rests on its line or
   const page = await settled('light', (page) => openRow(page, 'Workers migration plan'));
   const asked: string[] = [];
   page.on('request', (request) => {
-    if (request.url().includes(encodeURIComponent('"body"'))) asked.push(request.url());
+    if (callOf(request) === 'body') asked.push(request.postData() ?? '');
   });
   const lines = reader(page)
     .locator('button')
@@ -628,8 +636,7 @@ test('a held key in the dark theme asks for no conversation it passes', async ()
   const page = await settled('dark', (page) => page.getByRole('option').first().click());
   const asked = new Set<string>();
   page.on('request', (request) => {
-    const url = decodeURIComponent(request.url());
-    if (url.includes('"conversation"')) asked.add(/"s":"([^"]+::[^"]+)"/.exec(url)?.[1] ?? url);
+    if (callOf(request) === 'conversation') asked.add(String(argsOf(request)[0]));
   });
   // Twelve rows passed at a held key's pace, quicker than a rest. Only a refetch the demo's own
   // mail causes may ask for one, where asking for each row passed would ask for about twelve.
@@ -644,9 +651,8 @@ test('a conversation is asked for as the pointer rests on its row, and its newes
   const page = await settled('light');
   const asked: string[] = [];
   page.on('request', (request) => {
-    const url = decodeURIComponent(request.url());
-    if (url.includes('"conversation"')) asked.push('conversation');
-    if (url.includes('"body"')) asked.push('body');
+    const name = callOf(request);
+    if (name === 'conversation' || name === 'body') asked.push(name);
   });
   const target = page.getByRole('option').nth(6);
 
@@ -723,9 +729,6 @@ async function openingSeen(page: Page) {
 
 /** Under the skeletons' delay, `tm.skeletonDelay`, yet long enough for several frames. */
 const QUICK_MS = 150;
-
-/** Every ask of the Mailroom that changes nothing. */
-const isQuery = (request: Request) => request.method() === 'GET';
 
 /**
  * Notes, every frame from now on, how visible any skeleton is, so a test can tell whether one ever

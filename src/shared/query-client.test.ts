@@ -24,3 +24,11 @@ test('a request that got no answer while the browser says it’s offline isn’t
   // An answer came, so the network did, whatever the browser says.
   expect(asksAgain(0, ANSWERED, true)).toBe(true);
 });
+
+test('a query whose sign-in has lapsed isn’t asked again, since it would only lapse again', () => {
+  const lapsed = Object.assign(new Error('{"error":"invalid_token"}'), {
+    status: 401,
+    isLapsed: true,
+  });
+  expect(asksAgain(0, lapsed, false)).toBe(false);
+});

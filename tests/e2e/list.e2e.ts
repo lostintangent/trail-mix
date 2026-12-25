@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import type { BrowserContext, BrowserContextOptions, Locator, Page } from 'playwright';
 import { PAGE_SIZE } from '../../src/features/mailroom/client/contract.ts';
 import { RESULTS, SIZES, suite } from './suite.ts';
-import { goTo, problems, shownSubject } from './helpers.ts';
+import { argsOf, callOf, goTo, problems, shownSubject } from './helpers.ts';
 import { mailIsIn } from '../mailIsIn.ts';
 
 /**
@@ -49,9 +49,8 @@ test('a list dragged far down asks only for where it stops, and rows that go or 
   // The positions of the pages the list asks for, past its first.
   const asked: number[] = [];
   page.on('request', (request) => {
-    const payload = decodeURIComponent(request.url());
-    const at = /"s":"conversations".*?"t":0,"s":(\d+)/.exec(payload)?.[1];
-    if (at && Number(at) > 0) asked.push(Number(at));
+    const at = callOf(request) === 'conversations' ? argsOf(request)[1] : undefined;
+    if (typeof at === 'number' && at > 0) asked.push(at);
   });
 
   // A thumb dragged halfway down over half a second, the list moving a long way each frame, far

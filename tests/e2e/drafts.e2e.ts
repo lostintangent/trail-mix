@@ -1,6 +1,7 @@
 import { expect } from 'bun:test';
 import type { BrowserContextOptions, Page } from 'playwright';
-import { goTo, painted, reader, slow, toast } from './helpers.ts';
+import type { Folder } from '../../src/features/mail/core/index.ts';
+import { callOf, goTo, painted, reader, slow, toast } from './helpers.ts';
 import { expectUsable } from './usable.ts';
 import { SIZES, suite } from './suite.ts';
 import { atRest } from '../atRest.ts';
@@ -114,10 +115,9 @@ const row = (page: Page, subject: RegExp) => page.getByRole('option', { name: su
 function outboxSnapshots(page: Page) {
   const snapshots: { at: number; states: string[] }[] = [];
   page.on('response', async (response) => {
-    const asked = decodeURIComponent(response.url());
-    if (!asked.includes('/_serverFn/') || !asked.includes('{"t":1,"s":"outbox"}')) return;
+    if (callOf(response.request()) !== 'outbox') return;
     const text = await response.text().catch(() => '');
-    const states = [...text.matchAll(/"s":"(waiting|sending|accepted|failed)"/g)].map(
+    const states = [...text.matchAll(/"state":"(waiting|sending|accepted|failed)"/g)].map(
       ([, state]) => state!,
     );
     snapshots.push({ at: Date.now(), states });
@@ -129,12 +129,10 @@ function outboxSnapshots(page: Page) {
 function draftsSnapshots(page: Page) {
   const snapshots: number[] = [];
   page.on('response', async (response) => {
-    const asked = decodeURIComponent(response.url());
-    if (!asked.includes('/_serverFn/') || !asked.includes('{"t":1,"s":"folders"}')) return;
-    const text = await response.text().catch(() => '');
-    // Each folder's role, then its total.
-    const totals = [...text.matchAll(/\{"t":1,"s":"drafts"\},\{"t":0,"s":(\d+)\}/g)];
-    snapshots.push(totals.reduce((sum, [, total]) => sum + Number(total), 0));
+    if (callOf(response.request()) !== 'folders') return;
+    const folders = (await response.json().catch(() => [])) as Folder[];
+    const drafts = folders.filter(({ role }) => role === 'drafts');
+    snapshots.push(drafts.reduce((sum, { total }) => sum + total, 0));
   });
   return snapshots;
 }
@@ -152,7 +150,7 @@ test('a send undone leaves Drafts at the press, and comes back to it as it was',
   await expectUsable(page, 'drafts-desktop-light-counting');
 
   const undoneAt = page
-    .waitForResponse((response) => !!response.request().postData()?.includes('"cancelSend"'))
+    .waitForResponse((response) => callOf(response.request()) === 'cancelSend')
     .then(() => Date.now());
   await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
   await toast(page, /^Undone\. Nothing was sent to Jonas\.$/).waitFor();

@@ -19,8 +19,6 @@ import type {
   View,
 } from '../../mail/core/index.ts';
 import type { Subscription } from '../../notifications/core/index.ts';
-// Brings Start's `Register` in, so the declaration below can add to it in either program.
-import type {} from '@tanstack/react-start';
 
 /**
  * What a client can ask its Mailroom, the browser through `rpc.ts` and the iPhone app through
@@ -348,26 +346,6 @@ export type Answered = {
 /** One part of a request's time, for its Server-Timing header: a name, a duration, a note. */
 export type Timed = { name: string; ms?: number; note?: string };
 
-declare module '@tanstack/react-start' {
-  interface Register {
-    server: {
-      /**
-       * The Worker hands each request a way to reach its signed-in member's Mailroom, a new stub
-       * each time, and nothing that names them, and the parts of the request's time, which a call
-       * adds to and the Worker sends as Server-Timing. `waitUntil` keeps the request's work running
-       * after its browser has gone, as a closed page has.
-       */
-      requestContext: {
-        mailroom: () => Mailroom;
-        timing: Timed[];
-        /** When the request reached the Worker, before its body had, by the Worker's clock. */
-        received: number;
-        waitUntil: (work: Promise<unknown>) => void;
-      };
-    };
-  }
-}
-
 /**
  * The names a browser may call, and nothing else. A Durable Object stub forwards any public method,
  * so these lists are the boundary between a browser and everything else the Mailroom does.
@@ -431,22 +409,20 @@ export function readCall<Name extends string>(names: readonly Name[], input: unk
 }
 
 /**
- * How a call travels from a browser. A call that carries files goes as form data, each file as a
- * part of its own and named in the call by `{ $file: n }`, so its bytes travel as they are. Any
- * other call goes as JSON.
+ * A call's arguments as `POST /api/<call>` takes them. A call that carries files goes as form
+ * data, its arguments in an `args` part and each file in a `file<n>` part, which they name by
+ * `{ $file: n }`, so its bytes travel as they are. Any other call goes as a JSON array.
  */
-export function sendable(call: Call<string>): Call<string> | FormData {
+export function sendable(args: readonly unknown[]): string | FormData {
   const files: File[] = [];
   // JSON has no undefined, and would send an optional argument left out as null.
-  const given = call.args.slice(0, call.args.findLastIndex((arg) => arg !== undefined) + 1);
-  const args = JSON.parse(
-    JSON.stringify(given, (_key, value: unknown) =>
-      value instanceof File ? { $file: files.push(value) - 1 } : value,
-    ),
-  ) as unknown[];
-  if (files.length === 0) return call;
+  const given = args.slice(0, args.findLastIndex((arg) => arg !== undefined) + 1);
+  const sent = JSON.stringify(given, (_key, value: unknown) =>
+    value instanceof File ? { $file: files.push(value) - 1 } : value,
+  );
+  if (files.length === 0) return sent;
   const form = new FormData();
-  form.set('call', JSON.stringify({ name: call.name, args }));
+  form.set('args', sent);
   files.forEach((file, n) => form.set(`file${n}`, file));
   return form;
 }
@@ -455,23 +431,30 @@ export function sendable(call: Call<string>): Call<string> | FormData {
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
 /**
- * The call a browser sent, as `sendable` sent it, with each file read into bytes. As with
- * `readCall`, nothing off the list gets through.
+ * The call a request to `/api/<name>` carries, as `sendable` sent it, with each file read into
+ * bytes. As with `readCall`, nothing off the list gets through.
  */
 export async function receivedCall<Name extends string>(
   names: readonly Name[],
-  input: unknown,
+  name: string,
+  request: Request,
 ): Promise<Call<Name>> {
-  if (!(input instanceof FormData)) return readCall(names, input);
-  const sent = input.get('call');
+  if (!request.headers.get('Content-Type')?.startsWith('multipart/form-data')) {
+    return readCall(names, { name, args: (await request.json()) as unknown });
+  }
+  const form = await request.formData();
+  const args = form.get('args');
   return withFiles(
-    readCall(names, typeof sent === 'string' ? (JSON.parse(sent) as unknown) : null),
-    input,
+    readCall(names, {
+      name,
+      args: typeof args === 'string' ? (JSON.parse(args) as unknown) : null,
+    }),
+    form,
   );
 }
 
 /** A call with each file its arguments name by `{ $file: n }` read into bytes from `file<n>`. */
-export async function withFiles<Name extends string>(
+async function withFiles<Name extends string>(
   call: Call<Name>,
   form: FormData,
 ): Promise<Call<Name>> {

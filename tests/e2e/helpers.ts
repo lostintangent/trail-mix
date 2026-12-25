@@ -1,4 +1,5 @@
 import type { Locator, Page, Request, Route } from 'playwright';
+import { COMMANDS, QUERIES, isOneOf } from '../../src/features/mailroom/client/contract.ts';
 
 /**
  * What the e2e suites share to drive the app: where things lie in it, how to reach them at either
@@ -106,6 +107,19 @@ export function problems(page: Page): string[] {
   return met;
 }
 
+/** The name of the query or command a request asks of the Mailroom at `/api`, if it asks one. */
+export const callOf = (request: Request): string | undefined =>
+  /^\/api\/(\w+)$/.exec(new URL(request.url()).pathname)?.[1];
+
+/** The arguments a call to `/api` carries, read from the `args` part when it carries files. */
+export function argsOf(request: Request): unknown[] {
+  const body = request.postData() ?? '[]';
+  return JSON.parse(/name="args"\r\n\r\n(.*)\r\n/.exec(body)?.[1] ?? body) as unknown[];
+}
+
+export const isQuery = (request: Request) => isOneOf(QUERIES, callOf(request));
+export const isCommand = (request: Request) => isOneOf(COMMANDS, callOf(request));
+
 /**
  * What a page asks for that a test holds or slows: a query or command by its name, any request
  * whose address a pattern matches, such as a chunk of code, or any ask of the Mailroom a check picks.
@@ -164,18 +178,9 @@ export async function slow(page: Page, asked: Asked, ms: number) {
   return Object.assign(counts, { restore: () => page.unroute(where, slowing) });
 }
 
-/**
- * Where to route what `asked` names, and whether a request routed there is one. A query carries its
- * name in its address, and a command in its body.
- */
+/** Where to route what `asked` names, and whether a request routed there is one. */
 function routed(asked: Asked): [string | RegExp, (request: Request) => boolean] {
   if (asked instanceof RegExp) return [asked, () => true];
-  if (typeof asked === 'function') return ['**/_serverFn/**', asked];
-  return [
-    '**/_serverFn/**',
-    (request) =>
-      request.method() === 'GET'
-        ? decodeURIComponent(request.url()).includes(`{"t":1,"s":"${asked}"}`)
-        : !!request.postData()?.includes(`"${asked}"`),
-  ];
+  if (typeof asked === 'function') return ['**/api/**', asked];
+  return [`**/api/${asked}`, () => true];
 }

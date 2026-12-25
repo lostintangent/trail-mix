@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { chromium, webkit, type Locator, type Page, type Route } from 'playwright';
 import { SAVE_AFTER_MS, SAVE_AT_LEAST_EVERY_MS } from '../../src/features/composer/core/session.ts';
 import { expectUsable, unusable } from './usable.ts';
-import { chipsIn, goTo, reader } from './helpers.ts';
+import { callOf, chipsIn, goTo, reader } from './helpers.ts';
 import { RESULTS, SIZES, suite } from './suite.ts';
 import { atRest } from '../atRest.ts';
 import { until } from '../until.ts';
@@ -102,20 +102,19 @@ test('a reply is saved as it is written, opens again with its words and files, a
   await expect(draft.count()).resolves.toBe(0);
 
   // A discard the Mailroom refuses leaves the draft where it was, so its line comes back.
-  const refused = (route: Route) =>
-    route.request().postData()?.includes('"move"') ? route.abort('failed') : route.fallback();
-  await page.route('**/_serverFn/**', refused);
+  const refused = (route: Route) => route.abort('failed');
+  await page.route('**/api/move', refused);
   await reopened.getByRole('button', { name: 'Discard draft' }).click();
   const toasts = page.getByRole('region', { name: 'Notifications' });
   await toasts.getByText('Couldn’t discard the draft. It is still in Drafts.').waitFor();
   await draft.click();
-  await page.unroute('**/_serverFn/**', refused);
+  await page.unroute('**/api/move', refused);
 
   // Discarding it moves it to the Trash, and the conversation leaves it out from the press, not
   // only once the Mailroom has synced the move.
   const synced = page.waitForResponse(
     async (response) =>
-      decodeURIComponent(response.url()).includes('"conversation"') &&
+      callOf(response.request()) === 'conversation' &&
       !(await response.text()).includes('See you Thursday'),
   );
   await reader(page).evaluate((reader) => {
@@ -135,15 +134,11 @@ test('a draft under its conversation has no Subject, though the message it answe
   const page = await app.open(SIZE);
   // Each body names a parent no conversation holds, as a draft's does once the index no longer has
   // the message it answers.
-  await page.route('**/_serverFn/**', async (route) => {
-    const asked = decodeURIComponent(route.request().url());
-    if (route.request().method() !== 'GET' || !asked.includes('{"t":1,"s":"body"}')) {
-      return route.fallback();
-    }
+  await page.route('**/api/body', async (route) => {
     const response = await route.fetch();
     const body = (await response.text()).replace(
-      /\{"t":1,"s":"In-Reply-To"\},\{"t":1,"s":"[^"]*"\}/,
-      '{"t":1,"s":"In-Reply-To"},{"t":1,"s":"gone@example.com"}',
+      /\["In-Reply-To","[^"]*"\]/,
+      '["In-Reply-To","gone@example.com"]',
     );
     await route.fulfill({ response, body });
   });
@@ -256,9 +251,7 @@ test('pasted HTML brings no remote image, which never loads, even as the compose
   const composer = composerNamed(page, 'New message');
   const text = composer.getByRole('textbox', { name: 'Message' });
   await text.click();
-  const saved = page.waitForResponse((response) =>
-    Boolean(response.request().postData()?.includes('saveDraft')),
-  );
+  const saved = page.waitForResponse((response) => callOf(response.request()) === 'saveDraft');
   await page.evaluate(() => {
     const pasted = new DataTransfer();
     pasted.setData(
@@ -338,10 +331,9 @@ test('a pasted image shows as it is pasted, once saved, after Undo of a send tha
   // Sent before the change saves, so Send carries it, and the draft it is filed as replaces the one
   // the files were named by.
   await page.keyboard.type(' Bring the map.');
-  const carried = page.waitForRequest((request) => {
-    const asked = request.postData() ?? '';
-    return asked.includes('"send"') && asked.includes('Bring the map.');
-  });
+  const carried = page.waitForRequest(
+    (request) => callOf(request) === 'send' && !!request.postData()?.includes('Bring the map.'),
+  );
   await page.keyboard.press('ControlOrMeta+Enter');
   await reply.waitFor({ state: 'detached' });
   await carried;
@@ -361,12 +353,10 @@ test('a pasted image shows as it is pasted, once saved, after Undo of a send tha
     if (Date.now() > by) throw new Error('The replaced draft’s bytes are still kept.');
   }
   await expect(shown(image, '/messages/')).resolves.toEqual([4, 3]);
-  const saving = page.waitForResponse((response) =>
-    Boolean(response.request().postData()?.includes('saveDraft')),
-  );
+  const saving = page.waitForResponse((response) => callOf(response.request()) === 'saveDraft');
   await text.getByText('Bring the map.').click();
   await page.keyboard.type(' Again.');
-  await expect((await saving).text()).resolves.not.toContain('"error"');
+  expect((await saving).ok()).toBe(true);
   await saved(page).waitFor({ timeout: 10_000 });
   await expect(reply.getByRole('list', { name: 'Attachments' }).textContent()).resolves.toMatch(
     /^agenda\.txt/,
@@ -573,7 +563,8 @@ test('a draft another client wrote as HTML opens with its words, and closed unto
   // Every command this browser sends, by name, to find any that could change the draft.
   const sent: string[] = [];
   page.on('request', (request) => {
-    if (request.method() === 'POST') sent.push(request.postData() ?? '');
+    const name = callOf(request);
+    if (name) sent.push(name);
   });
   await goTo(page, 'Drafts');
   await page.getByRole('option').filter({ hasText: 'Offsite agenda' }).click();
@@ -595,7 +586,7 @@ test('a draft another client wrote as HTML opens with its words, and closed unto
   await leave(page, composerNamed(page, 'New message'));
   // Nothing shows a save that never came, so this waits past when one would have.
   await page.waitForTimeout(SAVE_AFTER_MS + 1_000);
-  expect(sent.filter((body) => /saveDraft|"move"/.test(body))).toEqual([]);
+  expect(sent.filter((name) => name === 'saveDraft' || name === 'move')).toEqual([]);
   await line.waitFor();
 }, 60_000);
 
@@ -696,8 +687,8 @@ test('a save whose answer was lost is asked again under its id, and Drafts keeps
   // The Mailroom files the first save, and its answer is lost on the way back.
   const lost = Promise.withResolvers<void>();
   let asks = 0;
-  await page.route('**/_serverFn/**', async (route) => {
-    if (!route.request().postData()?.includes('saveDraft') || asks++ > 0) return route.fallback();
+  await page.route('**/api/saveDraft', async (route) => {
+    if (asks++ > 0) return route.fallback();
     await route.fetch();
     await route.abort('failed');
     lost.resolve();

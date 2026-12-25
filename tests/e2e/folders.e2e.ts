@@ -1,6 +1,6 @@
 import { expect } from 'bun:test';
-import type { Page, Request } from 'playwright';
-import { hold } from './helpers.ts';
+import type { Page } from 'playwright';
+import { callOf, hold, isCommand } from './helpers.ts';
 import { expectUsable } from './usable.ts';
 import { SIZES, suite } from './suite.ts';
 import { mailIsIn } from '../mailIsIn.ts';
@@ -20,8 +20,6 @@ const { test, open } = suite({
 const personal = (page: Page) => page.getByRole('region', { name: 'Personal' });
 const folderRow = (page: Page, name: string) =>
   personal(page).getByRole('button', { name: new RegExp(`^${name}( \\d+)?$`) });
-/** A command, held so that what shows before it’s answered is the page’s own doing. */
-const commands = (request: Request) => request.method() === 'POST';
 
 test('folders are made, nested and renamed in place, in their own account, and show before the server answers', async () => {
   const page = await open({ ...SIZES.desktop, colorScheme: 'light' });
@@ -34,9 +32,9 @@ test('folders are made, nested and renamed in place, in their own account, and s
   await page.getByRole('button', { name: 'More for Personal' }).click();
   await page.getByRole('menuitem', { name: 'New folder in Personal' }).click();
   const field = page.getByRole('textbox', { name: 'Name of the new folder in Personal' });
-  const sent: string[] = [];
+  const sent: (string | undefined)[] = [];
   page.on('request', (request) => {
-    if (request.method() === 'POST') sent.push(request.postData() ?? '');
+    if (isCommand(request)) sent.push(callOf(request));
   });
   await field.fill('archive');
   await field.press('Enter');
@@ -45,10 +43,10 @@ test('folders are made, nested and renamed in place, in their own account, and s
     .filter({ hasText: 'There’s already a folder called “archive” here.' })
     .waitFor();
   await expectUsable(page, 'folders-desktop-light-name-problem');
-  expect(sent.filter((body) => body.includes('createFolder'))).toEqual([]);
+  expect(sent.filter((name) => name === 'createFolder')).toEqual([]);
 
   // A new folder shows at once, while its command is still on its way.
-  let held = await hold(page, commands);
+  let held = await hold(page, isCommand);
   await field.fill('Receipts');
   await field.press('Enter');
   await folderRow(page, 'Receipts').waitFor({ timeout: 1_000 });
@@ -66,7 +64,7 @@ test('folders are made, nested and renamed in place, in their own account, and s
 
   // Renamed in place, from the same menu. Only Personal's Receipts takes the field, which keeps the
   // keys until the name is given. The view follows it, Japan goes along, and Work's stays.
-  held = await hold(page, commands);
+  held = await hold(page, isCommand);
   await menu.click();
   await page.getByRole('menuitem', { name: 'Rename Receipts' }).click();
   const renaming = personal(page).getByRole('textbox', { name: 'New name for Receipts' });
@@ -110,7 +108,7 @@ test('a delete asks first with what goes, comes back with the server’s reason,
   await expectUsable(page, 'folders-desktop-dark-delete-question');
 
   // The demo's server turns the first delete away. The folder goes at once, and comes back.
-  const held = await hold(page, commands);
+  const held = await hold(page, isCommand);
   await question.getByRole('button', { name: 'Delete' }).click();
   await folderRow(page, 'Projects').waitFor({ state: 'detached', timeout: 1_000 });
   await expect(folderRow(page, 'Toy Box').count()).resolves.toBe(0);

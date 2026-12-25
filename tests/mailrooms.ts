@@ -68,10 +68,9 @@ export const setupOf = (
 export function member(name: string, worker: () => LocalWorker) {
   const call = async <T = unknown>(method: string, ...args: unknown[]): Promise<T> => {
     // As a browser sends it: a call carrying files goes as form data.
-    const sent = sendable({ name: method, args });
-    const response = await fetch(`${worker().url}/${name}/call`, {
+    const response = await fetch(`${worker().url}/${name}/call/${method}`, {
       method: 'POST',
-      body: sent instanceof FormData ? sent : JSON.stringify(sent),
+      body: sendable(args),
     });
     const result: { value?: T; error?: string } = await response.json();
     if (result.error !== undefined) throw new Error(result.error);

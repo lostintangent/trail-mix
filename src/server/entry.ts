@@ -6,7 +6,6 @@ import { api, readApiPath } from './routes/api.ts';
 import { demoImages, proxyImage } from './routes/images.ts';
 import { serveAvatar } from './routes/avatars.ts';
 import { serveMessageBytes } from './routes/messages.ts';
-import { act } from './routes/notifications.ts';
 import { updates } from './routes/updates.ts';
 import { gateOf, isChangeAllowed, tooManyChanges } from './visitors.ts';
 
@@ -38,9 +37,7 @@ export default {
     const called = readApiPath(url.pathname);
     // Everything but the page and remote images reaches the member's Mailroom, which may make one.
     const reachesMailroom =
-      (message ?? avatar) !== null ||
-      called?.kind !== undefined ||
-      /^\/(?:_serverFn\/|updates$|notifications\/act$)/.test(url.pathname);
+      (message ?? avatar) !== null || called?.kind !== undefined || url.pathname === '/updates';
     const signed = await signIn(request, { reachesMailroom });
     if (signed instanceof Response) return signed;
     const { member, setCookie, isLetIn = true } = signed;
@@ -62,10 +59,10 @@ export default {
       if (!isLetIn) throw new Error('The demo’s gate hasn’t let this visitor in.');
       return env.MAILROOM.getByName(member);
     };
-    // How the app, `/api` and a notification's buttons ask the Mailroom its queries and commands.
+    // How `/api` asks the Mailroom its queries and commands.
     const asking = {
       // Workers' RPC types widen tuples, such as a body's headers, to arrays, though each arrives
-      // as sent, so the app takes the stub as the contract says.
+      // as sent, so `/api` takes the stub as the contract says.
       mailroom: mailroom as unknown as () => Mailroom,
       timing,
       received,
@@ -78,8 +75,7 @@ export default {
     if (url.pathname === '/images') {
       return answer(env.DEMO_MAILBOX ? demoImages(request) : await proxyImage(request));
     }
-    if (url.pathname === '/notifications/act') return answer(await act(request, asking));
-    return answer(await start.fetch(request, { context: asking }));
+    return answer(await start.fetch(request));
   },
 };
 

@@ -83,6 +83,19 @@ About 10 minutes, once for your whole deployment.
 2. At [entra.microsoft.com](https://entra.microsoft.com), open **App registrations → New registration**. Name it Trail Mix, choose **Personal Microsoft accounts only**, leave the redirect URI empty and register it. Under **Authentication**, set **Allow public client flows** to **Yes** and save.
 3. Copy its **Application (client) ID**, add it to your Worker as the **Text** variable `MICROSOFT_CLIENT_ID`, and select **Deploy**.
 
+### The iPhone app
+
+About 2 minutes, once for your whole deployment. Trail Mix's iPhone app signs in through Cloudflare Access too, with the same emailed code, once Access may hand it a token of its own.
+
+1. Open **Zero Trust → Access controls → Applications**, select the three dots beside Trail Mix and choose **Edit**.
+2. On **Advanced settings**, turn on **Managed OAuth** and set:
+   - **Allowed redirect URIs:** only `mx.trl.trailmix:/oauth/callback`, with localhost and loopback clients left off
+   - **Access token lifetime:** 15 minutes
+   - **Grant session duration:** 30 days, so the app asks for a code about once a month, as a browser does
+3. Select **Save**.
+
+The app asks for your Trail Mix address, then for the code Cloudflare sends, then for your leave once. Someone you remove from the policy is cut off within 15 minutes.
+
 ### Keeping it up to date
 
 Your copy deploys itself whenever its `main` branch changes. To bring in the newest Trail Mix, from a clone of your copy:

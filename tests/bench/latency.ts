@@ -119,10 +119,9 @@ export async function inputLatency(page: Page) {
       const { frames, asks } = await page.evaluate(() => ({
         frames: (window as unknown as { frames: LongFrame[] }).frames,
         asks: (performance.getEntriesByType('resource') as PerformanceResourceTiming[])
-          .filter(({ name }) => name.includes('/_serverFn/'))
+          .filter(({ name }) => new URL(name).pathname.startsWith('/api/'))
           .map(({ name, startTime, responseEnd, serverTiming }) => ({
-            name:
-              /"s":"(\w+)"/.exec(new URL(name).searchParams.get('payload') ?? '')?.[1] ?? 'command',
+            name: new URL(name).pathname.slice('/api/'.length),
             start: startTime,
             end: responseEnd,
             server: Object.fromEntries(

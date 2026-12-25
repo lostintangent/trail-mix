@@ -1,13 +1,12 @@
 import { expect } from 'bun:test';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { toJSON } from 'seroval';
 import type { Page } from 'playwright';
 import { expectUsable } from './usable.ts';
 import { checkDemo } from './demo-check.ts';
-import { BUILDS, serverFunctionIds } from './preview.ts';
+import { BUILDS } from './preview.ts';
 import { RESULTS, SIZES, suite } from './suite.ts';
-import { shownSubject } from './helpers.ts';
+import { isCommand, shownSubject } from './helpers.ts';
 
 /**
  * The public demo as visitors meet it: the demo build on workerd, as deployed, with no sign-in.
@@ -109,20 +108,11 @@ test('a visitor can’t add an account of their own, or remove or erase the demo
   };
   const said = async (name: string, ...args: unknown[]) =>
     cy.evaluate(
-      async ([url, call]) => {
-        const form = new FormData();
-        form.set('call', call);
-        const response = await fetch(url, {
-          method: 'POST',
-          body: form,
-          headers: { 'x-tsr-serverFn': 'true' },
-        });
+      async ([name, args]) => {
+        const response = await fetch(`/api/${name}`, { method: 'POST', body: args });
         return response.text();
       },
-      [
-        `/_serverFn/${serverFunctionIds(BUILDS.demo).command}`,
-        JSON.stringify({ name, args }),
-      ] as const,
+      [name, JSON.stringify(args)] as const,
     );
   expect(await said('addAccount', imap)).toContain('only the demo mailbox');
   expect(await said('removeAccount', crypto.randomUUID())).toContain('keeps its two accounts');
@@ -168,7 +158,7 @@ test('holding E down archives the whole Inbox within the change limit, which sto
   const changes: string[] = [];
   const refused: string[] = [];
   di.on('request', (request) => {
-    if (request.method() === 'POST') changes.push(request.url());
+    if (isCommand(request)) changes.push(request.url());
   });
   di.on('response', (response) => {
     if (response.status() === 429) refused.push(response.url());
@@ -190,15 +180,15 @@ test('holding E down archives the whole Inbox within the change limit, which sto
 
   // A script holding the same cookie, sending changes as fast as it can, is refused past the
   // limit. Windows start on the minute, so these may span two of them, and two take 600 at most.
-  // A notification's button with nothing to do is a change that writes nothing.
+  // A command `/api` can't read is a change that writes nothing.
   const cookie = `__Host-visitor=${await cookieOf(di)}`;
-  const act = new URL('/notifications/act', app.url);
+  const unreadable = new URL('/api/setFlags', app.url);
   const statuses: number[] = [];
   for (let batch = 0; batch < 14; batch++) {
     statuses.push(
       ...(await Promise.all(
         Array.from({ length: 50 }, async () => {
-          const response = await fetch(act, {
+          const response = await fetch(unreadable, {
             method: 'POST',
             body: '{}',
             headers: {
@@ -229,15 +219,13 @@ test('a page load makes no Mailroom, and a script makes no more new visitors tha
   expect(mailrooms()).toBe(5);
 
   // A burst of new visitors at once, as a script would send, gets the day's last place and no more.
-  const accounts = new URL(`/_serverFn/${serverFunctionIds(BUILDS.demo).query}`, app.url);
-  accounts.searchParams.set(
-    'payload',
-    JSON.stringify(toJSON({ data: { name: 'accounts', args: [] } })),
-  );
+  const accounts = new URL('/api/accounts', app.url);
   const statuses = await Promise.all(
     Array.from({ length: 20 }, async () => {
       const response = await fetch(accounts, {
-        headers: { 'x-tsr-serverFn': 'true', 'Sec-Fetch-Site': 'same-origin' },
+        method: 'POST',
+        body: '[]',
+        headers: { 'Sec-Fetch-Site': 'same-origin' },
       });
       await response.body?.cancel();
       return response.status;

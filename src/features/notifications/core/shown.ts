@@ -40,22 +40,30 @@ export function shownOf(data: unknown, canAct: boolean) {
 }
 
 /**
- * What a tap or a button asks: a button pressed on a notification about a message acts on it, and
- * anything else opens where the notification leads.
+ * What a tap or a button asks: a button pressed on a notification about a message asks the
+ * Mailroom the call it stands for, as a page asks it, and anything else opens where the
+ * notification leads.
  */
 export function clickOf(
   action: string,
   data: unknown,
-): { act?: { action: Button; message: MessageRef }; navigate: string } {
+): { asks?: { name: 'move' | 'setFlags'; args: unknown[] }; navigate: string } {
   const { navigate, message } = shownIn(data);
   const button = BUTTONS.find((each) => each.action === action)?.action;
-  return button && message ? { act: { action: button, message }, navigate } : { navigate };
+  return button && message ? { asks: callFor(button, message), navigate } : { navigate };
+}
+
+/** The call a button stands for: Archive is a move to the archive, and Mark read sets it seen. */
+function callFor(button: Button, message: MessageRef) {
+  return button === 'archive'
+    ? { name: 'move' as const, args: [[message], 'archive'] }
+    : { name: 'setFlags' as const, args: [[message], { seen: true }] };
 }
 
 /**
  * Whether a button's ask went through. A lapsed sign-in comes back as Access's redirect, which a
- * worker sees as an opaque one, and anything refused or unanswered opens the conversation instead,
- * where the member can act and sign in again if asked.
+ * worker sees as an opaque one, or as its 401 where Managed OAuth is on, and anything refused or
+ * unanswered opens the conversation instead, where the member can act and sign in again if asked.
  */
 export function afterAct(answer: { type: string; ok: boolean } | 'unreachable'): 'done' | 'open' {
   return answer !== 'unreachable' && answer.type !== 'opaqueredirect' && answer.ok

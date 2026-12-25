@@ -51,16 +51,17 @@ export function showPush(worker: Worker, event: Pushed) {
 }
 
 /**
- * Acts on a tap or a button. A button sends its ask to the member's Mailroom and opens nothing if
- * it went through. A tap, or a button whose ask didn't go through, opens the conversation: in the
- * open Trail Mix, which the worker brings forward, or in a new window.
+ * Acts on a tap or a button. A button asks the member's Mailroom its call at `/api`, as a page
+ * does, and opens nothing if it went through. A tap, or a button whose ask didn't go through,
+ * opens the conversation: in the open Trail Mix, which the worker brings forward, or in a new
+ * window.
  */
 export function clickNotification(worker: Worker, event: Clicked) {
   event.notification.close();
-  const { act, navigate } = clickOf(event.action, event.notification.data);
+  const { asks, navigate } = clickOf(event.action, event.notification.data);
   event.waitUntil(
     (async () => {
-      if (act && (await acted(act)) === 'done') return;
+      if (asks && (await acted(asks)) === 'done') return;
       const url = new URL(navigate, worker.location.origin).href;
       const [open] = await worker.clients.matchAll({ type: 'window', includeUncontrolled: true });
       if (!open) return worker.clients.openWindow(url);
@@ -70,14 +71,14 @@ export function clickNotification(worker: Worker, event: Clicked) {
   );
 }
 
-async function acted(ask: object): Promise<'done' | 'open'> {
+async function acted({ name, args }: { name: string; args: unknown[] }): Promise<'done' | 'open'> {
   try {
-    const answer = await fetch('/notifications/act', {
+    const answer = await fetch(`/api/${name}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(ask),
+      body: JSON.stringify(args),
       credentials: 'same-origin',
-      // Access answers a lapsed sign-in with a redirect, which mustn't be followed here.
+      // Access may answer a lapsed sign-in with a redirect, which mustn't be followed here.
       redirect: 'manual',
     });
     return afterAct(answer);

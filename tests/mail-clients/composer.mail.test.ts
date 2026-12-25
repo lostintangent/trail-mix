@@ -17,7 +17,6 @@ import { ImapFlow, type SearchObject } from 'imapflow';
 import type { Page } from 'playwright';
 import PostalMime from 'postal-mime';
 import { SAVE_AT_LEAST_EVERY_MS } from '../../src/features/composer/core/session.ts';
-import { serverFunctionIds } from '../e2e/preview.ts';
 import { suite } from '../e2e/suite.ts';
 import { caFile, empty, ports, start, stop, users } from '../mail-server/server.ts';
 import { missing } from './clients.ts';
@@ -741,27 +740,21 @@ describe('Mail written in Trail Mix', () => {
   /** Adds Alice's account as the browser does: a command to the Mailroom, from Trail Mix's page. */
   async function addAlice(page: Page) {
     const added = await page.evaluate(
-      async ({ url, setup }) => {
-        const call = new FormData();
-        call.set('call', JSON.stringify({ name: 'addAccount', args: [setup] }));
-        const response = await fetch(url, {
+      async (setup) => {
+        const response = await fetch('/api/addAccount', {
           method: 'POST',
-          body: call,
-          headers: { 'x-tsr-serverFn': 'true' },
+          body: JSON.stringify([setup]),
         });
         return response.status;
       },
       {
-        url: `/_serverFn/${serverFunctionIds().command}`,
-        setup: {
-          provider: 'imap',
-          name: 'Alice',
-          address: alice.email,
-          fromName: 'Alice Liddell',
-          imap: { host: 'localhost', port: ports.imaps, secure: true },
-          smtp: { host: 'localhost', port: ports.submissions, secure: true },
-          password: alice.password,
-        },
+        provider: 'imap',
+        name: 'Alice',
+        address: alice.email,
+        fromName: 'Alice Liddell',
+        imap: { host: 'localhost', port: ports.imaps, secure: true },
+        smtp: { host: 'localhost', port: ports.submissions, secure: true },
+        password: alice.password,
       },
     );
     expect(added).toBe(200);

@@ -168,9 +168,7 @@ test('a thread deep in its bundle opens at its position on a reload, and J moves
   // Closing it before the page holding it arrives waits for that page, and the bundle opens with
   // the thread in sight rather than at its top.
   const early = await (await app.context(SIZES.desktop)).newPage();
-  const around = await hold(early, (request) =>
-    decodeURIComponent(request.url()).includes('"around"'),
-  );
+  const around = await hold(early, (request) => !!request.postData()?.includes('"around"'));
   await early.goto(address);
   await shows(early, title);
   await reader(early).getByRole('button', { name: TOY_BOX, exact: true }).click();

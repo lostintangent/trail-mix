@@ -1,35 +1,20 @@
 import { expect, mock, spyOn, test } from 'bun:test';
 import { generateKeyPair, SignJWT } from 'jose';
-import type { Timed } from '../features/mailroom/client/contract.ts';
 
 /**
  * The Worker's gate, with Start standing in as a handler that records what reached the app. The
  * development member stands in for a verified sign-in, which `access.test.ts` covers.
  */
 
-const reachedApp: { url: string; mailroom: unknown }[] = [];
-type Context = { mailroom: () => unknown; timing: Timed[] };
+const reachedApp: string[] = [];
 await mock.module('@tanstack/react-start/server-entry', () => ({
   default: {
-    fetch(request: Request, { context }: { context: Context }) {
-      reachedApp.push({ url: request.url, mailroom: tried(context.mailroom) });
-      // A call notes its parts of the request's time, as `rpc.ts` does.
-      if (request.url.includes('/_serverFn/')) {
-        context.timing.push({ name: 'mailroom', ms: 12.34, note: 'conversation' });
-      }
+    fetch(request: Request) {
+      reachedApp.push(request.url);
       return new Response('the app', { headers: { 'Content-Type': 'text/plain' } });
     },
   },
 }));
-
-/** What `reach` returns, or what it threw. */
-function tried(reach: () => unknown): unknown {
-  try {
-    return reach();
-  } catch (error) {
-    return error;
-  }
-}
 
 // The Mailroom and the demo's visitor gate run only on workerd, and the Worker here only names them.
 await mock.module('../features/mailroom/server/index.ts', () => ({ Mailroom: class {} }));
@@ -133,32 +118,23 @@ test('the app’s responses say where their time went, in names and times alone'
     (await import(`./entry.ts?isolate=${Date.now()}`)) as typeof import('./entry.ts'),
   );
   const { env } = developer();
-  const timingOf = async (path: string) => {
-    const response = await fresh.fetch(new Request(`${LOCAL}${path}`), env);
-    expect(await response.text()).toBe('the app');
-    expect(response.headers.get('Content-Type')).toBe('text/plain');
-    return response.headers.get('Server-Timing');
-  };
-
-  expect(await timingOf('/_serverFn/query')).toMatch(
-    /^isolate;desc="The Worker started for this request", access;dur=[\d.]+, mailroom;dur=12\.3;desc="conversation", worker;dur=[\d.]+$/,
-  );
-  expect(await timingOf('/_serverFn/query')).toMatch(
-    /^access;dur=[\d.]+, mailroom;dur=12\.3;desc="conversation", worker;dur=[\d.]+$/,
-  );
-  expect(await timingOf('/')).toMatch(/^access;dur=[\d.]+, worker;dur=[\d.]+$/);
-  // A notification's button is timed as the command it stands for, and a route's bytes are timed.
-  const button = await fresh.fetch(
-    new Request(`${LOCAL}/notifications/act`, {
+  const timingOf = async (request: Request) =>
+    (await fresh.fetch(request, env)).headers.get('Server-Timing');
+  const call = () =>
+    new Request(`${LOCAL}/api/conversation`, {
       method: 'POST',
       headers: { 'Sec-Fetch-Site': 'same-origin' },
-      body: JSON.stringify({ action: 'read', message: REF }),
-    }),
-    env,
+      body: JSON.stringify(['first']),
+    });
+
+  expect(await timingOf(call())).toMatch(
+    /^isolate;desc="The Worker started for this request", access;dur=[\d.]+, mailroom;dur=[\d.]+;desc="conversation", reached;dur=0, ran;dur=0, returned;dur=[\d.]+, worker;dur=[\d.]+$/,
   );
-  expect(button.status).toBe(204);
-  expect(button.headers.get('Server-Timing')).toMatch(
-    /^access;dur=[\d.]+, mailroom;dur=[\d.]+;desc="setFlags", reached;dur=0, ran;dur=0, returned;dur=[\d.]+, worker;dur=[\d.]+$/,
+  expect(await timingOf(call())).toMatch(
+    /^access;dur=[\d.]+, mailroom;dur=[\d.]+;desc="conversation", reached;dur=0, ran;dur=0, returned;dur=[\d.]+, worker;dur=[\d.]+$/,
+  );
+  expect(await timingOf(new Request(`${LOCAL}/`))).toMatch(
+    /^access;dur=[\d.]+, worker;dur=[\d.]+$/,
   );
   const picture = await fresh.fetch(new Request(`${LOCAL}/avatars/${PICTURE}`), env);
   expect(picture.headers.get('Server-Timing')).toMatch(/^access;dur=[\d.]+, worker;dur=[\d.]+$/);
@@ -170,7 +146,7 @@ test('a deployment with no sign-in configured serves the setup page and nothing 
   const rooms = mailrooms();
   reachedApp.length = 0;
 
-  for (const path of ['/', '/_serverFn/abc', '/updates', '/messages/personal/INBOX/1/2']) {
+  for (const path of ['/', '/api/accounts', '/updates', '/messages/personal/INBOX/1/2']) {
     const response = await worker.fetch(new Request(`https://mail.example.com${path}`), rooms);
     expect(response.status).toBe(503);
     expect(await response.text()).toContain('isn’t set up yet');
@@ -204,29 +180,7 @@ test('a request nobody signed in to reaches no Mailroom and not the app', async 
   expect(reachedApp).toEqual([]);
 });
 
-test('the signed-in member’s Mailroom is the only one the app is handed, whoever the request names', async () => {
-  const { env, opened } = developer();
-  reachedApp.length = 0;
-  const requests = [
-    new Request(`${LOCAL}/?member=eve@example.com`, { headers: SOMEONE_ELSE }),
-    new Request(`${LOCAL}/_serverFn/query?payload=eve@example.com`, { headers: SOMEONE_ELSE }),
-    new Request(`${LOCAL}/_serverFn/command`, {
-      method: 'POST',
-      headers: { ...SOMEONE_ELSE, Origin: LOCAL, 'Sec-Fetch-Site': 'same-origin' },
-      body: JSON.stringify({ member: 'eve@example.com' }),
-    }),
-  ];
-  for (const request of requests) await worker.fetch(request, env);
-
-  expect(opened).toEqual(['ada@example.com', 'ada@example.com', 'ada@example.com']);
-  expect(reachedApp.map(({ mailroom }) => (mailroom as { name: string }).name)).toEqual([
-    'ada@example.com',
-    'ada@example.com',
-    'ada@example.com',
-  ]);
-});
-
-test('a command, a call to /api, a socket or a notification’s button that another site started is refused before sign-in is consulted', async () => {
+test('a call to /api or a socket that another site started is refused before sign-in is consulted', async () => {
   // With Access configured, consulting sign-in about a well-formed token fetches the team's
   // certificates, so a fetch that never happens shows sign-in was never asked.
   const certificates = spyOn(globalThis, 'fetch').mockResolvedValue(
@@ -247,24 +201,23 @@ test('a command, a call to /api, a socket or a notification’s button that anot
 
   for (const site of elsewhere) {
     const headers = { ...site, 'Cf-Access-Jwt-Assertion': signed };
-    const command = new Request(`${SITE}/_serverFn/command`, { method: 'POST', headers });
+    const command = new Request(`${SITE}/api/setFlags`, { method: 'POST', headers, body: '[]' });
+    // A query too, since `/api` asks every call as a POST.
+    const query = new Request(`${SITE}/api/accounts`, { method: 'POST', headers, body: '[]' });
     const socket = new Request(`${SITE}/updates`, {
       headers: { ...headers, Upgrade: 'websocket' },
     });
-    const button = new Request(`${SITE}/notifications/act`, { method: 'POST', headers });
-    // A query too, since `/api` asks every call as a POST.
-    const query = new Request(`${SITE}/api/accounts`, { method: 'POST', headers, body: '[]' });
     expect((await worker.fetch(command, env)).status).toBe(403);
     expect((await worker.fetch(query, env)).status).toBe(403);
     expect((await worker.fetch(socket, env)).status).toBe(403);
-    expect((await worker.fetch(button, env)).status).toBe(403);
   }
   expect(certificates).not.toHaveBeenCalled();
   expect(rooms.opened).toEqual([]);
 
-  const fromTrailMix = new Request(`${SITE}/_serverFn/command`, {
+  const fromTrailMix = new Request(`${SITE}/api/setFlags`, {
     method: 'POST',
     headers: { Origin: SITE, 'Cf-Access-Jwt-Assertion': signed },
+    body: '[]',
   });
   await worker.fetch(fromTrailMix, env);
   expect(certificates).toHaveBeenCalled();
@@ -295,44 +248,6 @@ test('a message’s bytes come only from the signed-in member’s Mailroom, whoe
   expect(await response.text()).toBe("the source of ada@example.com's message");
   expect(opened).toEqual(['ada@example.com']);
   expect(sources).toEqual(['ada@example.com']);
-});
-
-test('a notification’s button reaches only the signed-in member’s Mailroom, as the command it stands for', async () => {
-  const { env, did } = developer();
-  const ref = REF;
-  const press = (body: unknown, init: RequestInit = {}) =>
-    worker.fetch(
-      new Request(`${LOCAL}/notifications/act?member=eve@example.com`, {
-        method: 'POST',
-        headers: { ...SOMEONE_ELSE, 'Sec-Fetch-Site': 'same-origin' },
-        body: JSON.stringify(body),
-        ...init,
-      }),
-      env,
-    );
-
-  expect((await press({ action: 'archive', message: ref })).status).toBe(204);
-  expect((await press({ action: 'read', message: ref })).status).toBe(204);
-  expect(did).toEqual([
-    ['ada@example.com', JSON.stringify({ name: 'move', args: [[ref], 'archive'] })],
-    ['ada@example.com', JSON.stringify({ name: 'setFlags', args: [[ref], { seen: true }] })],
-  ]);
-
-  // Anything else a button can't ask, and a refusal says why.
-  for (const asked of [{ action: 'delete', message: ref }, { action: 'archive' }, 'archive']) {
-    expect((await press(asked)).status).toBe(400);
-  }
-  expect(
-    (await press({ action: 'read', message: ref }, { method: 'GET', body: null })).status,
-  ).toBe(405);
-  const gone = await press({ action: 'read', message: 'gone' });
-  expect([gone.status, await gone.text()]).toEqual([
-    409,
-    'That message is no longer in this mailbox.',
-  ]);
-  // A failure of Cloudflare's leaves open whether the command ran, so it never reads as a refusal.
-  const busy = await press({ action: 'archive', message: 'busy' });
-  expect([busy.status, await busy.text()]).toEqual([503, 'Durable Object is overloaded.']);
 });
 
 /** Asks `/api/<name>` as the developer, from Trail Mix's own pages, naming someone else. */
@@ -553,17 +468,19 @@ const cookieOf = (response: Response) => response.headers.get('Set-Cookie')?.spl
 test('a visitor to the demo is let in at their first call to a Mailroom, which is theirs alone', async () => {
   const { env, asked, opened } = demo();
   const DEMO = 'https://demo.example.com';
-  reachedApp.length = 0;
   const page = await worker.fetch(new Request(`${DEMO}/`), env);
   expect(await page.text()).toBe('the app');
-  // Serving the page hands the app no Mailroom, so nothing it does there can make one.
-  expect(reachedApp[0]!.mailroom).toEqual(new Error('The demo’s gate hasn’t let this visitor in.'));
+  // Serving the page asks nothing of the gate, and makes no Mailroom.
+  expect(asked).toEqual([]);
   expect(opened).toEqual([]);
 
-  reachedApp.length = 0;
-  const query = new Request(`${DEMO}/_serverFn/query`, { headers: { Cookie: cookieOf(page) } });
-  await worker.fetch(query, env);
-  expect((reachedApp[0]!.mailroom as { name: string }).name).toBe(`${asked[0]}@demo.invalid`);
+  const query = new Request(`${DEMO}/api/thisDevice`, {
+    method: 'POST',
+    headers: { Cookie: cookieOf(page), 'Sec-Fetch-Site': 'same-origin' },
+    body: '[]',
+  });
+  expect((await worker.fetch(query, env)).status).toBe(200);
+  expect(opened).toEqual([`${asked[0]}@demo.invalid`]);
 });
 
 test('a visitor the demo has no room for is told so, and reaches no Mailroom and not the app', async () => {
@@ -571,9 +488,7 @@ test('a visitor the demo has no room for is told so, and reaches no Mailroom and
   reachedApp.length = 0;
   const DEMO = 'https://demo.example.com';
   const requests = [
-    ...['/_serverFn/query', '/updates', '/messages/personal/INBOX/1/7'].map(
-      (path) => new Request(`${DEMO}${path}`),
-    ),
+    ...['/updates', '/messages/personal/INBOX/1/7'].map((path) => new Request(`${DEMO}${path}`)),
     new Request(`${DEMO}/api/thisDevice`, {
       method: 'POST',
       headers: { 'Sec-Fetch-Site': 'same-origin' },
@@ -591,12 +506,13 @@ test('a visitor the demo has no room for is told so, and reaches no Mailroom and
   expect(reachedApp).toEqual([]);
 });
 
-test('the demo takes only so many changes a minute from one network, and counts no query', async () => {
-  const { env, counted } = demo(true, 2);
+test('the demo takes only so many changes a minute from one network, and counts no page', async () => {
+  const { env, counted, calls } = demo(true, 2);
   const page = await worker.fetch(new Request('https://demo.example.com/'), env);
-  const from = (ip: string, method = 'POST') =>
-    new Request('https://demo.example.com/_serverFn/command', {
-      method,
+  const from = (ip: string) =>
+    new Request('https://demo.example.com/api/setFlags', {
+      method: 'POST',
+      body: JSON.stringify([[REF], { seen: true }]),
       headers: {
         Cookie: cookieOf(page),
         'CF-Connecting-IP': ip,
@@ -604,7 +520,6 @@ test('the demo takes only so many changes a minute from one network, and counts 
         'Sec-Fetch-Site': 'same-origin',
       },
     });
-  reachedApp.length = 0;
   const statuses = [];
   for (const ip of ['203.0.113.7', '203.0.113.7', '203.0.113.7', '198.51.100.1']) {
     statuses.push((await worker.fetch(from(ip), env)).status);
@@ -615,9 +530,8 @@ test('the demo takes only so many changes a minute from one network, and counts 
   expect(await refused.text()).toContain('only so many changes a minute');
   // Its cookie still comes back, so the visitor stays who they are.
   expect(cookieOf(refused)).toMatch(/\.\d{10}\./);
-  expect(reachedApp).toHaveLength(3);
-  // Queries and the page only read, and aren't counted.
-  expect((await worker.fetch(from('203.0.113.7', 'GET'), env)).status).toBe(200);
+  expect(calls).toHaveLength(3);
+  // The page only reads, and isn't counted.
   expect((await worker.fetch(new Request('https://demo.example.com/'), env)).status).toBe(200);
   expect(Object.fromEntries(counted)).toEqual({ '203.0.113.7': 4, '198.51.100.1': 1 });
 });

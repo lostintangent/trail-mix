@@ -53,10 +53,13 @@ describe('a tap or a button', () => {
 
   test('archives or marks read the message a button names, and leads to it if that fails', () => {
     expect(clickOf('archive', data)).toEqual({
-      act: { action: 'archive', message: MESSAGE },
+      asks: { name: 'move', args: [[MESSAGE], 'archive'] },
       navigate: '/?open=personal:mail:1',
     });
-    expect(clickOf('read', data).act).toEqual({ action: 'read', message: MESSAGE });
+    expect(clickOf('read', data).asks).toEqual({
+      name: 'setFlags',
+      args: [[MESSAGE], { seen: true }],
+    });
   });
 
   test('anywhere else opens where the notification leads', () => {

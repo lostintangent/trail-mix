@@ -9,17 +9,15 @@ import {
   QUERIES,
   isOneOf,
   readCall,
-  withFiles,
-  type Call,
-  type CommandName,
+  receivedCall,
 } from '../../features/mailroom/client/contract.ts';
 
 /**
  * `POST /api/<call>` asks the signed-in member's Mailroom one query or command, named in the path,
- * with the call's arguments in order as a JSON array. A command that carries files goes as form
- * data instead, its arguments in an `args` part and each file in a `file<n>` part, which they name
- * by `{ "$file": n }`. Every call is a POST, a query too, so nothing it asks lands in a URL a log
- * keeps, and no cache keeps an answer.
+ * as the browser and the iPhone app both ask, with the call's arguments in order as a JSON array.
+ * A command that carries files goes as form data instead, its arguments in an `args` part and each
+ * file in a `file<n>` part, which they name by `{ "$file": n }`. Every call is a POST, a query
+ * too, so nothing it asks lands in a URL a log keeps, and no cache keeps an answer.
  *
  * The status alone says how a call went. 200 carries its answer as JSON, `null` for none. 409
  * carries the Mailroom's reason for refusing it, and 400 why the call couldn't be read, as plain
@@ -57,8 +55,8 @@ export function readApiPath(pathname: string): ApiCall | null {
 }
 
 /**
- * The call a request carries, checked as a browser's server functions check theirs, as the asking
- * of it, so nothing is asked of a call that can't be read.
+ * The call a request carries, checked as the asking of it, so nothing is asked of a call that
+ * can't be read.
  */
 async function read(
   request: Request,
@@ -69,22 +67,8 @@ async function read(
     const query = readCall(QUERIES, { name, args: await request.json() });
     return () => ask(asking, query);
   }
-  const command = await commandIn(request, name);
+  const command = await receivedCall(COMMANDS, name, request);
   return () => askCommand(asking, command);
-}
-
-/** A command's arguments, as JSON or, when it carries files, as form data. */
-async function commandIn(request: Request, name: string): Promise<Call<CommandName>> {
-  if (!request.headers.get('Content-Type')?.startsWith('multipart/form-data')) {
-    return readCall(COMMANDS, { name, args: await request.json() });
-  }
-  const form = await request.formData();
-  const args = form.get('args');
-  const command = readCall(COMMANDS, {
-    name,
-    args: typeof args === 'string' ? (JSON.parse(args) as unknown) : null,
-  });
-  return withFiles(command, form);
 }
 
 const plain = (text: string, status: number, headers: Record<string, string> = {}) =>

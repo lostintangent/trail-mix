@@ -1,6 +1,7 @@
 import { describe, expect } from 'bun:test';
 import { join } from 'node:path';
 import type { Page } from 'playwright';
+import { callOf, isQuery } from './helpers.ts';
 import { expectUsable, unusable } from './usable.ts';
 import { RESULTS, SIZES, suite } from './suite.ts';
 
@@ -64,13 +65,13 @@ describe('The first-run screen', () => {
     const [lost, refused] = await Promise.all([newPage(), newPage()]);
     // Every query fails for one, as when the network is down or a sign-in has run out.
     const asked: number[] = [];
-    await lost.route('**/_serverFn/**', (route) => {
-      if (route.request().url().includes('%22accounts%22')) asked.push(Date.now());
-      return route.request().method() === 'GET' ? route.abort() : route.fallback();
+    await lost.route('**/api/**', (route) => {
+      if (callOf(route.request()) === 'accounts') asked.push(Date.now());
+      return isQuery(route.request()) ? route.abort() : route.fallback();
     });
     // Every query is answered with an error for the other, as when a deploy restarts the Mailroom.
-    await refused.route('**/_serverFn/**', (route) =>
-      route.request().method() === 'GET'
+    await refused.route('**/api/**', (route) =>
+      isQuery(route.request())
         ? route.fulfill({
             status: 503,
             contentType: 'text/plain',
@@ -94,7 +95,7 @@ describe('The first-run screen', () => {
     // Online, the browser's own words are the only clue to what went wrong.
     await lost.getByText('No answer came: Failed to fetch', { exact: true }).waitFor();
     await lost.screenshot({ path: join(RESULTS, 'desktop-light-unreachable.png') });
-    await lost.unroute('**/_serverFn/**');
+    await lost.unroute('**/api/**');
     await lost.getByRole('button', { name: 'Try again' }).click();
     await lost.getByRole('heading', { name: 'Welcome to Trail Mix' }).waitFor();
     // Offline, an account added says so, where the browser would say only that a fetch failed.
@@ -105,7 +106,7 @@ describe('The first-run screen', () => {
     await lost.getByRole('alert').filter({ hasText: 'This device is offline.' }).waitFor();
 
     await refused.getByText('Trail Mix answered 503: The Mailroom is restarting.').waitFor();
-    await refused.unroute('**/_serverFn/**');
+    await refused.unroute('**/api/**');
     // Coming back to the tab asks again, with no button pressed.
     await refused.evaluate(() =>
       document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),

@@ -7,7 +7,7 @@ import { DESK_HEX } from '../../src/app/theme/palette.ts';
 import { accentRule, accentTokens } from '../../src/app/theme/readableAccent.ts';
 import { PAGE_SIZE } from '../../src/features/mailroom/client/contract.ts';
 import { REST_MS } from '../../src/features/reader/core/rest.ts';
-import { bodiesShown, goTo, hold, problems, reachable, reader } from './helpers.ts';
+import { bodiesShown, callOf, goTo, hold, problems, reachable, reader } from './helpers.ts';
 import { expectUsable, textContrasts } from './usable.ts';
 import { RESULTS, SIZES, suite } from './suite.ts';
 import { mailIsIn } from '../mailIsIn.ts';
@@ -347,13 +347,10 @@ test('the first screen draws every control it settles with, from the first load 
       if (isHolding && !firstLoad.has(pathname)) held.push(route);
       else await route.continue();
     });
-    await page.route(
-      (url) => url.href.includes(encodeURIComponent('"conversation"')),
-      async (route) => {
-        if (isHolding) asked.push(route);
-        else await route.continue();
-      },
-    );
+    await page.route('**/api/conversation', async (route) => {
+      if (isHolding) asked.push(route);
+      else await route.continue();
+    });
     await page.goto(app.url);
     await page.getByRole('option').first().waitFor();
     await page.evaluate(() => new Promise(requestAnimationFrame));
@@ -976,11 +973,9 @@ test('the list shows only unread mail while its filter is on, and keeps the one 
   await page.screenshot({ path: join(RESULTS, 't90-desktop-light-unread.png') });
 
   // A conversation read under the filter stays listed, and the reader stays on it.
-  const isRead = page.waitForResponse(
-    (response) => response.request().postData()?.includes('"setFlags"') ?? false,
-  );
+  const isRead = page.waitForResponse((response) => callOf(response.request()) === 'setFlags');
   const refetched = isRead.then(() =>
-    page.waitForRequest((request) => request.url().includes(encodeURIComponent('"conversations"'))),
+    page.waitForRequest((request) => callOf(request) === 'conversations'),
   );
   const unread = rows
     .filter({ hasText: 'Unread' })
@@ -1197,9 +1192,7 @@ test('a reload for code a deploy has replaced waits until what was written is sa
   await page.waitForTimeout(1_000);
   expect(missed.reloads()).toBe(0);
   const reloaded = page.waitForEvent('load');
-  const answered = page.waitForResponse(
-    (response) => !!response.request().postData()?.includes('saveDraft'),
-  );
+  const answered = page.waitForResponse((response) => callOf(response.request()) === 'saveDraft');
   await save.release();
   expect((await answered).ok()).toBe(true);
   await reloaded;

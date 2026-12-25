@@ -7,7 +7,7 @@ import { describe, expect } from 'bun:test';
 import { join } from 'node:path';
 import type { BrowserContextOptions, Page, Route } from 'playwright';
 import { expectUsable } from './usable.ts';
-import { chipsIn, hold, painted, reader, slow } from './helpers.ts';
+import { callOf, chipsIn, hold, painted, reader, slow } from './helpers.ts';
 import { RESULTS, SIZES, suite } from './suite.ts';
 import { until } from '../until.ts';
 
@@ -23,16 +23,9 @@ async function slowBodies(
   page: Page,
   held: () => Promise<unknown> = () => new Promise((resolve) => setTimeout(resolve, SLOW_MS)),
 ) {
-  await page.route('**/_serverFn/**', async (route: Route) => {
-    const asked = decodeURIComponent(route.request().url());
-    if (route.request().method() !== 'GET' || !asked.includes('{"t":1,"s":"body"}')) {
-      return route.fallback();
-    }
+  await page.route('**/api/body', async (route: Route) => {
     const response = await route.fetch();
-    const said = (await response.text()).replace(
-      /\{"t":1,"s":"Date"\},\{"t":1,"s":"[^"]*"\}/,
-      `{"t":1,"s":"Reply-To"},{"t":1,"s":"${LIST}"}`,
-    );
+    const said = (await response.text()).replace(/\["Date","[^"]*"\]/, `["Reply-To","${LIST}"]`);
     await held();
     await route.fulfill({ response, body: said });
   });
@@ -66,10 +59,11 @@ for (const [size, options] of Object.entries(SIZES)) {
     it('Reply opens at once while the server is slow, and goes to the list once the parent says', async () => {
       // The parent's body comes only once the reply has been saved, addressed as it was before.
       const saves = (page: Page, to: 'sender' | 'list') =>
-        page.waitForResponse((response) => {
-          const sent = response.request().postData() ?? '';
-          return sent.includes('saveDraft') && sent.includes(LIST) === (to === 'list');
-        });
+        page.waitForResponse(
+          (response) =>
+            callOf(response.request()) === 'saveDraft' &&
+            !!response.request().postData()?.includes(LIST) === (to === 'list'),
+        );
       let savedToSender: Promise<unknown> = Promise.resolve();
       const page = await inbox('light', {}, async (page) => {
         savedToSender = saves(page, 'sender');
@@ -132,10 +126,7 @@ for (const [size, options] of Object.entries(SIZES)) {
       });
       await open(page);
       const saved = page.waitForRequest(
-        (request) =>
-          request.method() === 'POST' &&
-          (request.postData() ?? '').includes('saveDraft') &&
-          (request.postData() ?? '').includes('just ask'),
+        (request) => callOf(request) === 'saveDraft' && !!request.postData()?.includes('just ask'),
       );
       await page.keyboard.press('r');
       // E archives, J and K move, # deletes and Mod+K opens the palette, were the reply not on its
@@ -222,9 +213,7 @@ for (const [size, options] of Object.entries(SIZES)) {
     it('whom the member chose a reply is to stays chosen when the parent’s Reply-To comes', async () => {
       const page = await inbox('dark');
       await slowBodies(page);
-      const bodyCame = page.waitForResponse((response) =>
-        decodeURIComponent(response.url()).includes('{"t":1,"s":"body"}'),
-      );
+      const bodyCame = page.waitForResponse((response) => callOf(response.request()) === 'body');
       await open(page);
       await page.keyboard.press('r');
       const reply = composer(page);
@@ -265,7 +254,7 @@ for (const [size, options] of Object.entries(SIZES)) {
       });
       let saves = 0;
       page.on('request', (request) => {
-        if (request.method() === 'POST' && request.postData()?.includes('saveDraft')) saves++;
+        if (callOf(request) === 'saveDraft') saves++;
       });
       const saved = reply.getByRole('status').filter({ hasText: 'Saved to Drafts' });
       await page.keyboard.type('Sounds right to me.');
@@ -288,7 +277,7 @@ for (const [size, options] of Object.entries(SIZES)) {
       const before = await drafts.count();
       let saves = 0;
       page.on('request', (request) => {
-        if (request.method() === 'POST' && request.postData()?.includes('saveDraft')) saves++;
+        if (callOf(request) === 'saveDraft') saves++;
       });
       await page.keyboard.press('r');
       await composer(page).getByRole('textbox', { name: 'Reply' }).waitFor();
@@ -307,8 +296,7 @@ for (const [size, options] of Object.entries(SIZES)) {
       const saves = await slow(page, 'saveDraft', 2_000);
       let early = 0;
       page.on('response', async (response) => {
-        const asked = decodeURIComponent(response.url());
-        if (!asked.includes('{"t":1,"s":"conversation"}') || saves.answered > 0) return;
+        if (callOf(response.request()) !== 'conversation' || saves.answered > 0) return;
         if ((await response.text().catch(() => '')).includes(text)) early++;
       });
       await watch(page, text);
@@ -343,7 +331,7 @@ for (const [size, options] of Object.entries(SIZES)) {
       const saves = await slow(page, 'saveDraft', 2_000);
       let sends = 0;
       page.on('request', (request) => {
-        if (request.postData()?.includes('"send"')) sends++;
+        if (callOf(request) === 'send') sends++;
       });
       const text = 'Sent while a save was on its way, every word.';
       await watch(page, text);

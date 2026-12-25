@@ -8,8 +8,7 @@ import {
 } from './contract.ts';
 
 /**
- * How the Worker asks the member's Mailroom a browser's query or command, on the server side of
- * `rpc.ts`'s two server functions.
+ * How the Worker asks the member's Mailroom a client's query or command, for `POST /api/<call>`.
  *
  * Cloudflare already sends a call again when it never reached the Mailroom. A call that reached it
  * and then failed, as when a deploy restarts the Mailroom mid-call, comes back as an error marked

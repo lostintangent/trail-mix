@@ -65,14 +65,6 @@ export async function serveHarness(answer: (call: Call) => unknown = () => null)
     configFile: false,
     logLevel: 'silent',
     plugins: [stylex(stylexOptions), react()],
-    resolve: {
-      alias: [
-        {
-          find: /^@tanstack\/react-start$/,
-          replacement: join(import.meta.dir, 'harness/start.ts'),
-        },
-      ],
-    },
     build: { outDir: dir, emptyOutDir: true },
     css: { lightningcss: { exclude: Features.LightDark } },
   });
@@ -84,8 +76,9 @@ export async function serveHarness(answer: (call: Call) => unknown = () => null)
     hostname: '127.0.0.1',
     async fetch(request) {
       const url = new URL(request.url);
-      if (url.pathname === '/_serverFn') {
-        const call = (await request.json()) as Call;
+      if (url.pathname.startsWith('/api/')) {
+        const args = (await request.json()) as unknown[];
+        const call: Call = { name: url.pathname.slice('/api/'.length), args };
         calls.push(call);
         return Response.json(answer(call) ?? null);
       }

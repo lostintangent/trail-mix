@@ -1,6 +1,6 @@
 import { expect } from 'bun:test';
 import type { Page } from 'playwright';
-import { goTo, hold, reader, slow, toast } from './helpers.ts';
+import { callOf, goTo, hold, reader, slow, toast } from './helpers.ts';
 import { expectUsable } from './usable.ts';
 import { SIZES, suite } from './suite.ts';
 
@@ -33,11 +33,7 @@ const send = (page: Page) =>
 function storedSendAt(page: Page): Promise<number> {
   return new Promise((resolve) => {
     page.on('response', async (response) => {
-      if (
-        !response.url().includes('/_serverFn/') ||
-        !response.request().postData()?.includes('"send"')
-      )
-        return;
+      if (callOf(response.request()) !== 'send') return;
       // An Outgoing carries one instant, its sendAt.
       const at = /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/.exec(await response.text())?.[0];
       if (at) resolve(Date.parse(at));
@@ -84,13 +80,9 @@ async function readsAcross(page: Page, text: RegExp) {
 
 /** Has every snapshot of the Outbox show a failed send as one that tries again on its own. */
 const retrying = (page: Page) =>
-  page.route('**/_serverFn/**', async (route) => {
-    const asked = decodeURIComponent(route.request().url());
-    if (route.request().method() !== 'GET' || !asked.includes('{"t":1,"s":"outbox"}')) {
-      return route.fallback();
-    }
+  page.route('**/api/outbox', async (route) => {
     const response = await route.fetch();
-    const body = (await response.text()).replaceAll('"s":"failed"', '"s":"waiting"');
+    const body = (await response.text()).replaceAll('"state":"failed"', '"state":"waiting"');
     await route.fulfill({ response, body });
   });
 
@@ -146,7 +138,7 @@ test('a send pressed while a save is on its way waits for it, and leaves when th
   await openDraft(page, /Lunch Thursday/);
   // Each save answers three seconds late, so the Mailroom hears of the send only after one.
   await slow(page, 'saveDraft', 3_000);
-  const saving = page.waitForRequest((request) => !!request.postData()?.includes('saveDraft'));
+  const saving = page.waitForRequest((request) => callOf(request) === 'saveDraft');
   // Lunch Thursday is a reply, so its body is the reply's.
   await page.getByRole('textbox', { name: /^(Reply|Message)$/ }).click();
   await page.keyboard.press('ControlOrMeta+End');
@@ -176,19 +168,16 @@ async function write(page: Page, subject: string) {
   await page.keyboard.type('Bring the map.');
 }
 
-const isSend = (body: string | null) => !!body?.includes('"send"');
-
 test('Send carries what was written since the last save in one request, and goes though the page closes before the answer', async () => {
   const page = await app.open({ ...SIZES.phone, colorScheme: 'light' });
   const subject = `Gone at once ${Date.now()}`;
-  const asked: string[] = [];
+  const asked: { name?: string; body: string }[] = [];
   page.on('request', (request) => {
-    if (request.method() === 'POST') asked.push(request.postData() ?? '');
+    asked.push({ name: callOf(request), body: request.postData() ?? '' });
   });
   // The Mailroom has the whole request, and the page never hears its answer.
   const answered = Promise.withResolvers<unknown>();
-  await page.route('**/_serverFn/**', (route) => {
-    if (!route.request().postData()?.includes('"send"')) return route.fallback();
+  await page.route('**/api/send', (route) => {
     answered.resolve(route.fetch());
     return Promise.resolve();
   });
@@ -196,9 +185,9 @@ test('Send carries what was written since the last save in one request, and goes
   await send(page).click();
   await answered.promise;
   await page.close();
-  expect(asked.filter((body) => body.includes('saveDraft'))).toEqual([]);
+  expect(asked.filter(({ name }) => name === 'saveDraft')).toEqual([]);
   expect(
-    asked.filter((body) => body.includes('"send"') && body.includes('Bring the map.')),
+    asked.filter(({ name, body }) => name === 'send' && body.includes('Bring the map.')),
   ).toHaveLength(1);
 
   const again = await app.open({ ...SIZES.desktop, colorScheme: 'light' });
@@ -215,8 +204,7 @@ test('a Send whose answer is lost asks again under its press, and goes once, wit
   const subject = `Asked again ${Date.now()}`;
   let asks = 0;
   // The Mailroom has the first ask, and its answer is lost on the way back.
-  await page.route('**/_serverFn/**', async (route) => {
-    if (!isSend(route.request().postData())) return route.fallback();
+  await page.route('**/api/send', async (route) => {
     if (asks++ > 0) return route.continue();
     await route.fetch();
     await route.abort('failed');
@@ -249,20 +237,18 @@ test('an Undo that reaches the Mailroom before its Send stops the send there, an
   const sending = await hold(page, 'send');
   let asks = 0;
   page.on('request', (request) => {
-    if (isSend(request.postData())) asks++;
+    if (callOf(request) === 'send') asks++;
   });
   await write(page, subject);
   await send(page).click();
   await toast(page, /^Sending to ari@example\.com in \d+s$/).waitFor();
-  const cancelled = page.waitForResponse(
-    (response) => !!response.request().postData()?.includes('"cancelSend"'),
-  );
+  const cancelled = page.waitForResponse((response) => callOf(response.request()) === 'cancelSend');
   await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
   expect((await cancelled).ok()).toBe(true);
   await toast(page, /^Undone\. Nothing was sent to ari@example\.com\.$/).waitFor();
   await expect(page.getByRole('textbox', { name: 'Subject' }).inputValue()).resolves.toBe(subject);
 
-  const refused = page.waitForResponse((response) => isSend(response.request().postData()));
+  const refused = page.waitForResponse((response) => callOf(response.request()) === 'send');
   await sending.release();
   expect(await (await refused).text()).toContain('The send was undone.');
   // The refusal is the Undo's own, so the message stays as it was, and isn't asked for again. This

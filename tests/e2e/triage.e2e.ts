@@ -1,7 +1,7 @@
 import { expect } from 'bun:test';
 import type { Page, Request, Route } from 'playwright';
 import { DWELL_MS } from '../../src/features/workbench/ui/useReadMark.ts';
-import { bodiesShown, goTo, hold, reader, shownSubject } from './helpers.ts';
+import { bodiesShown, callOf, goTo, hold, isCommand, reader, shownSubject } from './helpers.ts';
 import { expectUsable } from './usable.ts';
 import { SIZES, suite } from './suite.ts';
 import { mailIsIn } from '../mailIsIn.ts';
@@ -159,7 +159,7 @@ test('archiving shows at once, reaches another open browser, and Undo brings it 
   await expect(shownSubject(here)).resolves.toBe('Invoice for October');
   await bar(here).getByRole('button', { name: 'Archive' }).waitFor();
 
-  const commands = await hold(here, (request) => request.method() === 'POST');
+  const commands = await hold(here, isCommand);
   expect(await msUntilGone(here, 'Archive', 'Invoice for October')).toBeLessThan(50);
   await commands.release();
   await expect(textAt(here, position - 1)).resolves.toBe(above);
@@ -270,7 +270,7 @@ test('a flag and a read mark show at once and in the other browser, and Undo tak
   const flagged = (page: Page) => row(page, subject).getByRole('img', { name: 'Flagged' });
   await row(here, subject).click();
 
-  const commands = await hold(here, (request) => request.method() === 'POST');
+  const commands = await hold(here, isCommand);
   await bar(here).getByRole('button', { name: 'Flag', exact: true }).click();
   await flagged(here).waitFor({ timeout: 500 });
   await commands.release();
@@ -317,7 +317,7 @@ test('on a phone, a long press starts picking, a tap adds, and the island acts o
 
   // The other tests here share the member's mail, so the archive is undone once the server has it,
   // and the test ends only when the Mailroom has taken the Undo too.
-  const undone = here.waitForResponse((response) => response.request().method() === 'POST');
+  const undone = here.waitForResponse((response) => isCommand(response.request()));
   await undoButton(here).click();
   expect((await undone).ok()).toBe(true);
   for (const row of rows) await row.waitFor();
@@ -411,7 +411,7 @@ test('#, Delete and Backspace delete the open conversation or the whole selectio
   // The picked rows come from both accounts, so Undo moves each account's back. It asks for
   // every move before any answers, so a page closed as soon as it shows them back loses none.
   const undoing: string[] = [];
-  const isMove = (request: Request) => request.postData()?.includes('"move"') ?? false;
+  const isMove = (request: Request) => callOf(request) === 'move';
   here.on('request', (request) => isMove(request) && undoing.push('asked'));
   here.on('response', (response) => isMove(response.request()) && undoing.push('answered'));
   await here.keyboard.press('z');
@@ -514,7 +514,7 @@ test('straight after Z, a conversation opens with its messages, under the refs U
   const where = async () => (await reader(here).locator('h1 + p').textContent())?.split(' · ')[1];
   const failed: string[] = [];
   here.on('response', (response) => {
-    if (response.url().includes('%22body%22') && !response.ok()) failed.push(response.url());
+    if (callOf(response.request()) === 'body' && !response.ok()) failed.push(response.url());
   });
   // The first conversation on screen with an earlier message, which lies folded. A picked row's
   // subject shows before its messages arrive, so each is judged once its newest message shows.
@@ -529,12 +529,12 @@ test('straight after Z, a conversation opens with its messages, under the refs U
   const [conversation, below] = [await textAt(here, position), await textAt(here, position + 1)];
 
   // The browser hears of the moves only from the Mailroom's answers to its own commands.
-  const refetches = await hold(here, (request) => request.url().includes('%22conversation%22'));
+  const refetches = await hold(here, 'conversation');
   await here.keyboard.press('e');
   await until(async () => (await textAt(here, position)) === below, 1_000);
   await undoButton(here).waitFor();
   // Undo is held, so the conversation opens while its messages are still in Archive.
-  const commands = await hold(here, (request) => request.method() === 'POST');
+  const commands = await hold(here, isCommand);
   await here.keyboard.press('z');
   await until(async () => (await textAt(here, position)) === conversation, 1_000);
   await at(here, position).click();
@@ -575,9 +575,8 @@ test('folders are created, renamed and deleted, and a move to one deleted elsewh
   await folderRow(there, 'Journeys').waitFor({ timeout: ELSEWHERE_MS });
 
   // This browser stops hearing about folders, so it still offers Journeys after it's gone.
-  const stale = (route: Route) =>
-    route.request().url().includes('%22folders%22') ? route.abort() : route.fallback();
-  await here.route('**/_serverFn/**', stale);
+  const stale = (route: Route) => route.abort();
+  await here.route('**/api/folders', stale);
   await folderRow(here, 'Inbox').click();
   await at(here, 1).click();
   const [moving, below] = [await textAt(here, 1), await textAt(here, 2)];
@@ -590,7 +589,7 @@ test('folders are created, renamed and deleted, and a move to one deleted elsewh
 
   await bar(here).getByRole('button', { name: 'Move to' }).click();
   // The command is held a moment, so the row is seen gone before the refusal brings it back.
-  const commands = await hold(here, (request) => request.method() === 'POST');
+  const commands = await hold(here, isCommand);
   await here.getByRole('menuitem', { name: 'Journeys' }).click();
   await until(async () => (await textAt(here, 1)) === below, 1_000);
   await commands.release();
@@ -600,5 +599,5 @@ test('folders are created, renamed and deleted, and a move to one deleted elsewh
   const refusal = here.getByText(/Couldn't move to Journeys\. .*Journeys/).first();
   await refusal.waitFor({ timeout: ELSEWHERE_MS });
   await expect(refusal.textContent()).resolves.toContain('There is no folder "Journeys"');
-  await here.unroute('**/_serverFn/**', stale);
+  await here.unroute('**/api/folders', stale);
 }, 60_000);
