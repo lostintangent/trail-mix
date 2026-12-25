@@ -8,7 +8,7 @@ import {
   type JSONWebKeySet,
   type JWTVerifyGetKey,
 } from 'jose';
-import { networkOf, signInFor, VISITOR_SECONDS, type Signed, type SignInConfig } from './access.ts';
+import { signInFor, VISITOR_SECONDS, type Signed, type SignInConfig } from './access.ts';
 
 const TEAM = 'trailmix.cloudflareaccess.com';
 const AUD = 'trail-mix-application';
@@ -333,13 +333,4 @@ describe('a visitor to the public demo', () => {
     expect(await member(demo(), request({}, 'http://localhost:5173/'))).toMatch(/@demo\.invalid$/);
     expect(() => signInFor({ ...demo(), VISITOR_KEY: 'short' })).toThrow('at least 32 characters');
   });
-});
-
-test('the network a visitor comes from is their IPv4 address, or their IPv6 /64', () => {
-  expect(networkOf('203.0.113.7')).toBe('203.0.113.7');
-  expect(networkOf('2001:db8:85a3:0042:1000:8a2e:0370:7334')).toBe('2001:db8:85a3:42::/64');
-  expect(networkOf('2001:DB8::1')).toBe('2001:db8:0:0::/64');
-  expect(networkOf('2001:db8:1:2::')).toBe('2001:db8:1:2::/64');
-  expect(networkOf('::1')).toBe('0:0:0:0::/64');
-  expect(networkOf('')).toBe('');
 });

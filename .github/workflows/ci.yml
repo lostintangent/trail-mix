@@ -103,6 +103,10 @@ jobs:
           node node_modules/wrangler/bin/wrangler.js deploy --dry-run --config dist/server/preview.json
           rm dist/server/preview.json
 
+      # The publisher's push relay, which deploy.yml deploys for this repository alone.
+      - name: Check the push relay deploys
+        run: node node_modules/wrangler/bin/wrangler.js deploy --dry-run --config relay/wrangler.json
+
       # Starts the built Worker on workerd and profiles it against Cloudflare's one-second limit.
       - name: Check the Worker starts
         run: node node_modules/wrangler/bin/wrangler.js check startup

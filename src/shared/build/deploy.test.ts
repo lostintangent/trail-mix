@@ -17,7 +17,10 @@ import {
 
 describe('the secrets a deploy makes', () => {
   const found = (deployed: boolean, ...held: string[]) => ({ deployed, held: new Set(held) });
-  const production = secretsUsedBy({ name: 'trail-mix' });
+  const production = secretsUsedBy({
+    name: 'trail-mix',
+    durable_objects: { bindings: [{ class_name: 'Mailroom' }] },
+  });
 
   test('are both, for a Worker never deployed', () => {
     expect(secretsToMake(found(false), production)).toEqual(['CREDENTIALS_KEY', 'PUSH_KEY']);
@@ -47,6 +50,10 @@ describe('the secrets a deploy makes', () => {
     expect(demo).toEqual(['VISITOR_KEY']);
     expect(secretsToMake(found(true), demo)).toEqual(['VISITOR_KEY']);
     expect(secretsToMake(found(true, 'VISITOR_KEY'), demo)).toEqual([]);
+  });
+
+  test('for the push relay are none, since it keeps no Mailroom', () => {
+    expect(secretsUsedBy({ name: 'trail-mix-relay' })).toEqual([]);
   });
 
   test('are made new each time, a credentials key long enough and a push key on P-256', async () => {
@@ -203,7 +210,12 @@ describe('a deploy', () => {
   function deploying(
     state: Record<string, Held>,
     name: string,
-    { args = ['--dry-run'], env = {}, more = {} } = {},
+    {
+      args = ['--dry-run'],
+      env = {},
+      more = {},
+      passed = [],
+    }: { args?: string[]; env?: NodeJS.ProcessEnv; more?: object; passed?: string[] } = {},
   ) {
     given(state);
     deploys.length = 0;
@@ -211,7 +223,11 @@ describe('a deploy', () => {
     const dir = mkdtempSync(join(folder, 'built-'));
     writeFileSync(
       join(dir, 'index.js'),
-      'export class VisitorGate {}\nexport default { fetch: () => new Response("ok") };',
+      [
+        'export class Mailroom {}',
+        'export class VisitorGate {}',
+        'export default { fetch: () => new Response("ok") };',
+      ].join('\n'),
     );
     writeFileSync(
       join(dir, 'wrangler.json'),
@@ -220,12 +236,15 @@ describe('a deploy', () => {
         main: 'index.js',
         compatibility_date: '2026-11-03',
         r2_buckets: [{ binding: 'BODIES', bucket_name: `${name}-bodies` }],
+        durable_objects: { bindings: [{ name: 'MAILROOM', class_name: 'Mailroom' }] },
+        migrations: [{ tag: 'v1', new_sqlite_classes: ['Mailroom'] }],
         ...more,
       }),
     );
     return deploy({
       config: join(dir, 'wrangler.json'),
       args,
+      passed,
       env,
       wrangler: (args, env) => {
         if (args[0] === 'deploy') {
@@ -306,5 +325,29 @@ describe('a deploy', () => {
     });
 
     expect(Object.keys(deploys[0]?.secrets ?? {})).toEqual(['VISITOR_KEY']);
+  }, 60_000);
+
+  test('of the push relay makes no key, and passes on the APNs key where the environment holds one', async () => {
+    const relay = { durable_objects: undefined, migrations: undefined, r2_buckets: undefined };
+    await deploying({}, 'trail-mix-relay', {
+      more: relay,
+      env: { APNS_KEY: 'the p8' },
+      passed: ['APNS_KEY'],
+    });
+
+    const [first] = deploys;
+    expect(first!.secrets).toEqual({ APNS_KEY: 'the p8' });
+    expect(JSON.stringify([first!.args, first!.env, lines])).not.toContain('the p8');
+
+    await deploying(
+      { 'trail-mix-relay': { deployments: 1, secrets: ['APNS_KEY'] } },
+      'trail-mix-relay',
+      {
+        more: relay,
+        passed: ['APNS_KEY'],
+      },
+    );
+    expect(deploys[0]!.secrets).toEqual({});
+    expect(lines).toContain('APNS_KEY isn’t set, so trail-mix-relay keeps the one it holds.');
   }, 60_000);
 });

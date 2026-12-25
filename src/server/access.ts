@@ -1,4 +1,5 @@
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
+import { networkOf } from '../shared/network.ts';
 import { isLoopback } from '../shared/public-host.ts';
 
 /**
@@ -179,20 +180,6 @@ async function heldVisitor(
 
 /** What the demo signs for a visitor, so its signature can't stand for anything else. */
 const signed = (value: string) => new TextEncoder().encode(`trail-mix visitor ${value}`);
-
-/**
- * The network a visitor comes from, which the gate's limit a minute counts by: an IPv4 address, or
- * an IPv6 address's /64, since one machine commonly holds a whole /64.
- */
-export function networkOf(address: string): string {
-  if (!address.includes(':')) return address;
-  const [head = '', tail = ''] = address.toLowerCase().split('::');
-  const before = head ? head.split(':') : [];
-  const after = tail ? tail.split(':') : [];
-  const zeros = Array<string>(Math.max(0, 8 - before.length - after.length)).fill('0');
-  const groups = [...before, ...zeros, ...after].slice(0, 4);
-  return `${groups.map((group) => group.replace(/^0+(?=.)/, '')).join(':')}::/64`;
-}
 
 /**
  * The demo's answer once it has let in all it takes for now. Only a call that reaches a Mailroom

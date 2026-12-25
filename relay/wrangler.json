@@ -1,0 +1,13 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "trail-mix-relay",
+  "main": "relay.ts",
+  "compatibility_date": "2026-11-03",
+  "observability": { "enabled": true },
+  "workers_dev": false,
+  "preview_urls": false,
+  "kv_namespaces": [{ "binding": "REVOKED" }],
+  "ratelimits": [
+    { "name": "REVOKES", "namespace_id": "4803", "simple": { "limit": 10, "period": 60 } }
+  ]
+}

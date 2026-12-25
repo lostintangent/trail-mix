@@ -1,7 +1,7 @@
 name: Deploy
 
-# Production for every push to main, then the public demo, and a preview for every pull request
-# from this repository, each once CI has passed: CI calls this workflow after its three jobs.
+# Production for every push to main, then the public demo, the publisher's push relay beside them,
+# and a preview for every pull request from this repository, each once CI has passed: CI calls this workflow after its three jobs.
 # Nothing deploys unless the repository holds the Cloudflare secrets, so a fork's pull request,
 # which never gets them, builds and tests but never deploys. No step here runs a fork's code with a secret: there is no
 # pull_request_target or workflow_run, and every job that deploys runs only for this repository.
@@ -244,6 +244,164 @@ jobs:
             sleep 5
           done
           echo "::error::Rolled back to version $PREVIOUS, but /health still reports ${reported:-nothing}, not $BEFORE."
+          exit 1
+
+  # The publisher's push relay, which hands the iPhone app's pushes to Apple, at the host in
+  # RELAY_HOST, for the app whose bundle id is APNS_TOPIC. Only this repository runs one, since the
+  # app in the App Store is the publisher's, so a copy's deploy.yml never deploys it. Until the
+  # repository holds Apple's key in APNS_KEY, with APNS_KEY_ID and APNS_TEAM_ID, the relay deploys
+  # all the same and answers each push that it can't deliver yet.
+  relay:
+    needs: settings
+    if: >-
+      needs.settings.outputs.ready == 'true' && github.repository == 'lostintangent/trail-mix' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: relay
+      cancel-in-progress: false
+    env:
+      COMMIT: ${{ github.sha }}
+      CONFIG: relay/wrangler.json
+      RELAY_HOST: ${{ vars.RELAY_HOST }}
+      APNS_TOPIC: ${{ vars.APNS_TOPIC }}
+      APNS_KEY_ID: ${{ vars.APNS_KEY_ID }}
+      APNS_TEAM_ID: ${{ vars.APNS_TEAM_ID }}
+      HAS_APNS_KEY: ${{ secrets.APNS_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: canary
+
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      # Apple's key, from the Certificates, Identifiers & Profiles page of the developer account,
+      # is one for Sandbox & Production, since the relay serves both and checks both.
+      - name: Check the relay's settings
+        run: |
+          if ! [[ "$RELAY_HOST" =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ ]]; then
+            echo "::error::RELAY_HOST is the relay's host alone, such as push.example.com, on a zone of this Cloudflare account."
+            exit 1
+          fi
+          if ! [[ "$APNS_TOPIC" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]]; then
+            echo "::error::APNS_TOPIC is the iPhone app's bundle id, such as com.example.App."
+            exit 1
+          fi
+          if [ "$HAS_APNS_KEY" != true ] && [ -z "$APNS_KEY_ID$APNS_TEAM_ID" ]; then
+            echo "::notice::APNS_KEY, APNS_KEY_ID and APNS_TEAM_ID aren't set, so the relay can't deliver yet."
+            exit 0
+          fi
+          if [ "$HAS_APNS_KEY" != true ]; then
+            echo "::error::APNS_KEY is a repository secret: the whole .p8 file Apple gave for the key."
+            exit 1
+          fi
+          if ! [[ "$APNS_KEY_ID" =~ ^[A-Z0-9]{10}$ && "$APNS_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]]; then
+            echo "::error::APNS_KEY_ID and APNS_TEAM_ID are the 10-character Key ID of the .p8 and the Team ID of the developer account."
+            exit 1
+          fi
+
+      - name: Prepare the account
+        id: account
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          worker=$(jq -er .name "$CONFIG")
+          address="https://$RELAY_HOST"
+          code=$(curl -sS --max-time 30 -o "$RUNNER_TEMP/api.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$worker/deployments")
+          # The version serving now, which a failed deploy rolls back to. None before the first.
+          case "$code" in
+            200)
+              previous=$(jq -r '.result.deployments[0] | (.versions // []) | max_by(.percentage)
+                | .version_id // empty' "$RUNNER_TEMP/api.json")
+              ;;
+            404) previous= ;;
+            *)
+              echo "::error::Couldn't read what $worker serves now: $(jq -c '.errors // .' "$RUNNER_TEMP/api.json" 2> /dev/null)"
+              exit 1
+              ;;
+          esac
+          {
+            echo "worker=$worker"
+            echo "address=$address"
+            echo "previous=$previous"
+          } >> "$GITHUB_OUTPUT"
+          echo "The relay is $address, now serving version ${previous:-none}."
+
+      # `bun run deploy` passes APNS_KEY on as the relay's secret, and makes none of its own.
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          APNS_KEY: ${{ secrets.APNS_KEY }}
+        run: |
+          args=(--config "$CONFIG" --domain "$RELAY_HOST" --var "APNS_TOPIC:$APNS_TOPIC")
+          args+=(--secret APNS_KEY --message "Commit $COMMIT")
+          if [ -n "$APNS_KEY_ID" ]; then
+            args+=(--var "APNS_KEY_ID:$APNS_KEY_ID" --var "APNS_TEAM_ID:$APNS_TEAM_ID")
+          fi
+          node src/shared/build/deploy.ts "${args[@]}"
+
+      # A new host waits for its certificate, which takes a few minutes the first time.
+      - name: Check /health reports the commit
+        id: health
+        env:
+          ADDRESS: ${{ steps.account.outputs.address }}
+        run: |
+          for _ in $(seq 60); do
+            code=$(curl -sS --max-time 10 -A "$USER_AGENT" -o "$RUNNER_TEMP/health.json" -w '%{http_code}' "$ADDRESS/health" || true)
+            case "$code" in
+              200) reported=$(jq -r '.version // "no version"' "$RUNNER_TEMP/health.json" 2> /dev/null || echo "no JSON") ;;
+              302) reported="a sign-in, so an Access application covers the relay, which the app can't pass" ;;
+              *) reported="HTTP ${code:-no answer}" ;;
+            esac
+            if [ "$reported" = "$COMMIT" ]; then
+              delivers=$(jq -r .delivers "$RUNNER_TEMP/health.json")
+              if [ "$HAS_APNS_KEY" = true ] && [ "$delivers" != true ]; then
+                echo "::error::The relay can't read APNS_KEY, which is the whole .p8 file Apple gave, a P-256 key in PEM."
+                exit 1
+              fi
+              echo "$ADDRESS/health reports $COMMIT."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::$ADDRESS/health didn't report $COMMIT within five minutes. Its last answer was $reported."
+          exit 1
+
+      # Ends a registration and pushes to it, then, with Apple's key, pushes to a device token Apple
+      # never issued in each of Apple's environments, so no device hears of any of it.
+      - name: Check the relay
+        id: check
+        env:
+          ADDRESS: ${{ steps.account.outputs.address }}
+        run: bun relay/check.ts "$ADDRESS"
+
+      - name: Roll back
+        if: failure() && (steps.health.outcome == 'failure' || steps.check.outcome == 'failure')
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WORKER: ${{ steps.account.outputs.worker }}
+          PREVIOUS: ${{ steps.account.outputs.previous }}
+        run: |
+          if [ -z "$PREVIOUS" ]; then
+            echo "::error::This was the relay's first deploy, so there is no version to roll back to."
+            exit 1
+          fi
+          $WRANGLER rollback "$PREVIOUS" --name "$WORKER" --message "The relay's check failed for $COMMIT" --yes
+          echo "::error::Rolled back the relay to version $PREVIOUS."
           exit 1
 
   # The public demo, once production is out: no sign-in, the demo mailbox alone, a throwaway

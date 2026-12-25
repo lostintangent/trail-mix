@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
-import { networkOf, VISITOR_SECONDS, type VisitorGate as Gate } from './access.ts';
+import { networkOf } from '../shared/network.ts';
+import { VISITOR_SECONDS, type VisitorGate as Gate } from './access.ts';
 
 /**
  * The public demo's limits on its visitors, which bound what it can cost. Its visitor gate is the

@@ -6,9 +6,12 @@ import { join } from 'node:path';
 
 /**
  * Deploys a built Worker. The Deploy to Cloudflare button's builds run it as `bun run deploy`, so
- * do production's and the demo's workflows, and so can anyone with a clone signed in with
- * `wrangler login`. It runs under Node, as Wrangler does. `--config` names the build, which is
- * `dist/server/wrangler.json` unless given, and every other argument goes on to `wrangler deploy`.
+ * do the workflows of production, the demo and the push relay, and so can anyone with a clone
+ * signed in with `wrangler login`. It runs under Node, as Wrangler does. `--config` names the
+ * build, which is `dist/server/wrangler.json` unless given. `--secret NAME` passes the
+ * environment's `NAME` on to the Worker as a secret when it is set, as the relay's APNs key goes,
+ * and leaves the Worker the one it holds when it isn't. Every other argument goes on to `wrangler
+ * deploy`.
  *
  * Before deploying, it makes what a deployment needs and nobody should have to type: the R2
  * buckets the Worker binds, and the secrets it uses.
@@ -18,6 +21,7 @@ import { join } from 'node:path';
  * - `PUSH_KEY`, the P-256 key that signs notifications, is made whenever the Worker has none.
  * - `VISITOR_KEY`, which signs the public demo's visitor cookies, is made whenever the demo has
  *   none. The demo stores no password and sends no notification, so it gets neither of the others.
+ * - The push relay keeps no Mailroom, so it gets none of them.
  *
  * It names the commit. A deploy adds to the Worker's secrets and removes none, and it never prints
  * a value.
@@ -33,10 +37,14 @@ type Built = {
   durable_objects?: { bindings?: { class_name: string }[] };
 };
 
-/** The secrets a Worker uses: the demo's, if it keeps the visitor gate, or a deployment's own. */
+/**
+ * The secrets a Worker uses, by what it binds: the demo's where it keeps the visitor gate, a
+ * deployment's own where it keeps Mailrooms, and none otherwise.
+ */
 export function secretsUsedBy(built: Built): MadeSecret[] {
-  const isDemo = built.durable_objects?.bindings?.some((b) => b.class_name === 'VisitorGate');
-  return isDemo ? ['VISITOR_KEY'] : ['CREDENTIALS_KEY', 'PUSH_KEY'];
+  const classes = new Set(built.durable_objects?.bindings?.map((b) => b.class_name));
+  if (classes.has('VisitorGate')) return ['VISITOR_KEY'];
+  return classes.has('Mailroom') ? ['CREDENTIALS_KEY', 'PUSH_KEY'] : [];
 }
 
 /** What the account holds of the Worker: whether it was ever deployed, and its secrets' names. */
@@ -139,12 +147,21 @@ type Deploy = {
   config: string;
   /** More arguments for `wrangler deploy`, such as `--var NAME:value` or `--dry-run`. */
   args: readonly string[];
+  /** The secrets passed on from the environment where it holds them, by name. */
+  passed?: readonly string[];
   env: NodeJS.ProcessEnv;
   wrangler: Wrangler;
   log: (line: string) => void;
 };
 
-export async function deploy({ config, args, env, wrangler, log }: Deploy): Promise<void> {
+export async function deploy({
+  config,
+  args,
+  passed = [],
+  env,
+  wrangler,
+  log,
+}: Deploy): Promise<void> {
   const built = jsonOf(readFile(config), config) as Built;
   const worker = built.name;
   // Wrangler finds the account itself, unless it can reach several and the environment names one.
@@ -164,6 +181,14 @@ export async function deploy({ config, args, env, wrangler, log }: Deploy): Prom
     make.map((name) => [name, mint(name)]),
   );
   if (make.length > 0) log(`This deploy makes ${make.join(' and ')}, once.`);
+  for (const name of passed) {
+    const value = env[name];
+    if (value) secrets[name] = value;
+    const kept = found.held.has(name) ? 'the one it holds' : 'none';
+    log(
+      value ? `This deploy passes on ${name}.` : `${name} isn’t set, so ${worker} keeps ${kept}.`,
+    );
+  }
 
   const vars = ['--var', `VERSION:${commitOf(env)}`];
   // Secrets reach Wrangler in a file only this user can read, never as an argument, and the
@@ -228,10 +253,15 @@ if (import.meta.main) {
   const args = process.argv.slice(2);
   const at = args.indexOf('--config');
   const config = at < 0 ? 'dist/server/wrangler.json' : args.splice(at, 2)[1]!;
+  const passed: string[] = [];
+  for (let next = args.indexOf('--secret'); next >= 0; next = args.indexOf('--secret')) {
+    passed.push(...args.splice(next, 2).slice(1));
+  }
   try {
     await deploy({
       config,
       args,
+      passed,
       env: process.env,
       wrangler: nodeWrangler,
       log: (line) => console.log(line),
