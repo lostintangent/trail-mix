@@ -122,8 +122,12 @@ export interface Commands<F = File> {
    * milliseconds before the call, while any save already on its way finished. A message with
    * changes still unsaved carries its last save, which the Mailroom files before it schedules the
    * send, so the press needs this one request. `id` names the press, and the send it schedules.
-   * The Mailroom keeps a press for a week, so asking again answers as the first ask did, with the
-   * send as it stands or as it went, and is refused once it was undone.
+   * A device asks again under the same press until it is answered or refused, and never names a
+   * new press for its message meanwhile. Asked again, it answers as the first ask did, with the
+   * send as it stands or as it went, and is refused once it was undone. A press sends only within
+   * a week of being pressed, and the Mailroom keeps each press it took for 90 days, and for as
+   * long as its send waits. So a press refused for its age within 90 days of being pressed wasn't
+   * sent, and the refusal says so. Past that, the refusal says it may have gone.
    */
   send(
     draft: MessageRef | LastSave<F>,

@@ -64,21 +64,32 @@ const RETRYING_MINUTES = 24 * 60;
 /** How long Send can be undone, as Apple Mail's default. */
 export const UNDO_SECONDS = 10;
 
-/**
- * How long a press is kept from when it was taken, and for as long as its send waits after that, so
- * it answers alike when asked again.
- */
-export const PRESS_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** How long after it was pressed a press can still send. */
+const PRESS_SENDS_MS = 7 * DAY_MS;
 
 /**
- * Refuses a press of Send asked `ago` milliseconds after it was pressed, once the Outbox no longer
- * keeps it, since it may have gone. One it `isKept` unanswered was cut short by a restart, before
- * it scheduled anything, and is taken again.
+ * How long a press is kept from when it was taken, and for as long as its send waits after that, so
+ * it answers alike when asked again, and a press asked again after it can no longer send can be
+ * told whether it went.
+ */
+export const PRESS_KEPT_MS = 90 * DAY_MS;
+
+/**
+ * Refuses a press of Send that has no answer yet, asked `ago` milliseconds after it was pressed,
+ * once it is too old to send. One the Outbox `isKept` was cut short by a restart before it
+ * scheduled anything, so it didn't go. One it doesn't keep was never taken while the Outbox would
+ * still keep it, since it is taken only after it is pressed. Past that, it may have gone.
  */
 export function checkPress(ago: number, isKept: boolean) {
+  if (ago < PRESS_SENDS_MS) return;
   if (!isKept && ago >= PRESS_KEPT_MS) {
-    throw new Error('Send was pressed over a week ago, so it wasn’t sent.');
+    throw new Error(
+      'Send was pressed too long ago to tell whether it went. Check Sent before sending it again.',
+    );
   }
+  throw new Error('Send was pressed over a week ago, so it wasn’t sent.');
 }
 
 /** How long after acceptance filing leaves Sent to a host that files its own copy. */

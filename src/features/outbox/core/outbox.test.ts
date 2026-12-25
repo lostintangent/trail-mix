@@ -242,12 +242,21 @@ test('a send cut short by a restart is held as failed, saying it may have gone',
   expect(d).toBe(rejected);
 });
 
-test('a press the Outbox no longer keeps is refused after a week, since it may have gone', () => {
-  const week = 7 * 24 * 60 * 60 * 1000;
-  expect(() => checkPress(week - 1, false)).not.toThrow();
-  expect(() => checkPress(week, false)).toThrow('Send was pressed over a week ago');
-  // One it keeps unanswered was cut short by a restart, and is taken again however old.
-  expect(() => checkPress(week * 2, true)).not.toThrow();
+const DAY = 24 * 60 * 60 * 1000;
+
+test('a press with no answer yet is taken for a week after it was pressed', () => {
+  expect(() => checkPress(7 * DAY - 1, false)).not.toThrow();
+  expect(() => checkPress(7 * DAY, false)).toThrow('so it wasn’t sent');
+  // One a restart cut short before it scheduled anything is taken again in the same week.
+  expect(() => checkPress(7 * DAY - 1, true)).not.toThrow();
+  expect(() => checkPress(7 * DAY, true)).toThrow('so it wasn’t sent');
+});
+
+test('a press too old to send says it wasn’t sent while it would still be kept, and may have gone after', () => {
+  expect(() => checkPress(90 * DAY - 1, false)).toThrow('so it wasn’t sent');
+  expect(() => checkPress(90 * DAY, false)).toThrow('too long ago to tell whether it went');
+  // One still kept, however old, was cut short before it scheduled anything.
+  expect(() => checkPress(90 * DAY, true)).toThrow('so it wasn’t sent');
 });
 
 test('each step happens only from its own state', () => {

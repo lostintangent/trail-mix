@@ -126,16 +126,16 @@ test('removing an account undoes the presses of its sends', () => {
   expect(queue.pressed('one')?.send).toMatchObject({ id: 'one' });
 });
 
-test('a press is kept for a week, and for as long as its send waits', async () => {
+test('a press is kept for 90 days, and for as long as its send waits', async () => {
   const { queue } = hostThatAccepts();
-  const week = 7 * 24 * 60 * 60 * 1000;
-  const weekOn = (ms: number) => new Date(Date.parse(NOW) + week + ms).toISOString();
+  const kept = 90 * 24 * 60 * 60 * 1000;
+  const keptOn = (ms: number) => new Date(Date.parse(NOW) + kept + ms).toISOString();
   queue.undone('undone', NOW);
-  queue.send(message(1), NOW, weekOn(60_000), NOW, 'waiting');
-  await queue.run(() => weekOn(0));
+  queue.send(message(1), NOW, keptOn(60_000), NOW, 'waiting');
+  await queue.run(() => keptOn(0));
   expect(queue.pressed('undone')).toBeDefined();
 
-  await queue.run(() => weekOn(1));
+  await queue.run(() => keptOn(1));
   expect(queue.pressed('undone')).toBeUndefined();
   expect(queue.pressed('waiting')?.send).toMatchObject({ id: 'waiting' });
 });

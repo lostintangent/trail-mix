@@ -426,7 +426,7 @@ const versions: readonly (readonly string[])[] = [
       WHERE bundle IS NULL AND unread = 1`,
   ],
   [
-    // The presses of Send the Mailroom has taken, for a week, so a press asked again answers as
+    // The presses of Send the Mailroom has taken, for 90 days, so a press asked again answers as
     // the first ask did: `at` when it was first taken, `send` the Outbox entry it scheduled, and
     // `came`, once it has gone or been undone, what came of it. Every send already waiting has its
     // own press.
