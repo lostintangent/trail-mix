@@ -2,7 +2,7 @@ import DOMPurify from 'dompurify';
 import { hexOf } from '../../../shared/color.ts';
 import { mailColors, type Adapted, type DarkPaper, type Paper } from './colors.ts';
 import { keepSafeRules, rewriteCssResources } from './css.ts';
-import { FOLD, HELD, INK } from './frame.ts';
+import { FOLD, HELD, INK, WIDTH } from './frame.ts';
 import { foldingQuote } from './quotes.ts';
 import { parseSrcset, rewriteSrcset } from './srcset.ts';
 import { isTrackingAddress, unseenImages } from './trackers.ts';
@@ -25,6 +25,8 @@ import { isTrackingAddress, unseenImages } from './trackers.ts';
  * - The colors the message sets are rewritten to read on the dark theme's paper as well, and its
  *   styles for a color scheme follow the theme's, as `colors.ts` describes. Text on a light color
  *   kept as sent is marked, or given a rule, to take the light theme's ink in the dark theme.
+ * - A table set at a width in pixels carries it in a property of its own, which a frame narrower
+ *   than desktop mail fits the table within, as `frame.ts` writes.
  *
  * The frame is a second, independent wall: a sandbox without scripts or forms, and a content
  * security policy that names exactly the images this sanitizer let through, as `frame.ts` writes.
@@ -128,6 +130,15 @@ export function sanitizeMail(
   // Images from a pixel's address that keep the place they state, though nothing ever loads there.
   const copies = new WeakSet<Element>();
   const lightInk = hexOf(dark.lightInk);
+  // The frame has a doctype and the message's own document none, which would read a width with no
+  // unit as pixels, so a table's style is read in a document like the frame's.
+  const asFramed = window.document.implementation.createHTMLDocument('').createElement('div');
+  // The width in pixels a table is set at: its style's, or else its attribute's. A width its style
+  // sets in any other unit is the one it keeps.
+  const tableWidth = (table: Element) => {
+    asFramed.setAttribute('style', table.getAttribute('style') ?? '');
+    return pixelsOf(asFramed.style.width || table.getAttribute('width'));
+  };
 
   const adaptAttribute = (element: Element, name: 'color' | 'background-color', value: string) => {
     if (!(element instanceof HTMLElement) || element.style.getPropertyValue(name)) return;
@@ -246,6 +257,11 @@ export function sanitizeMail(
     const color = element.localName === 'font' ? element.getAttribute('color') : null;
     if (color !== null) adaptAttribute(element, 'color', color);
     if (inked.has(element)) element.setAttribute(INK, '');
+    if (element.localName === 'table') {
+      const width = tableWidth(element);
+      const style = element.getAttribute('style');
+      if (width) element.setAttribute('style', `${style ? `${style};` : ''}${WIDTH}:${width}px`);
+    }
     // An image held back keeps its place, drawn quietly, unless a source of its own still loads.
     // So does a copy of a pixel's address, untinted, since allowing the sender never shows it.
     const standsIn = held.has(element) || copies.has(element);
@@ -370,16 +386,18 @@ function statesSize(image: HTMLElement): boolean {
  * one with none a small square, as an icon in a line of text would be.
  */
 function emptyPicture(image: Element): string {
-  const side = (name: string) => {
-    const pixels = Number(/^\s*(\d+)\s*(px)?\s*$/i.exec(image.getAttribute(name) ?? '')?.[1]);
-    return pixels > 0 && pixels <= 10_000 ? pixels : undefined;
-  };
-  const height = side('height');
-  const width = side('width') ?? (height && height * 3);
+  const height = pixelsOf(image.getAttribute('height'));
+  const width = pixelsOf(image.getAttribute('width')) ?? (height && height * 3);
   const [w, h] = width
     ? [width, height ?? Math.ceil(width / 3)]
     : image.hasAttribute('width') || image.hasAttribute('height')
       ? [300, 100]
       : [20, 20];
   return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}'/>`)}`;
+}
+
+/** A length in whole pixels, as an attribute or a style writes one, if it is a sensible size. */
+function pixelsOf(value: string | null): number | undefined {
+  const pixels = Number(/^\s*(\d+)\s*(px)?\s*$/i.exec(value ?? '')?.[1]);
+  return pixels > 0 && pixels <= 10_000 ? pixels : undefined;
 }

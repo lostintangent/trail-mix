@@ -2,7 +2,7 @@
  * The document a message's frame shows: the sanitized markup on the reader's theme, under a
  * content security policy that names exactly the images the sanitizer let through. The frame draws
  * the marks the sanitizer leaves on the markup: the quote that folds, text that takes the light
- * theme's ink, and an image held back.
+ * theme's ink, an image held back, and the width a table is set at.
  */
 
 /** How the frame looks: values resolved from the reader's theme, never from the message. */
@@ -71,6 +71,8 @@ export const FOLD = 'data-tm-quote';
 export const INK = 'data-tm-ink';
 /** Marks an image held back until the member allows its sender's images, as its frame draws it. */
 export const HELD = 'data-tm-held';
+/** Carries the width in pixels a table is set at, which a narrow frame fits it within. */
+export const WIDTH = '--tm-width';
 
 /**
  * An image URL as a content security policy source: its scheme, host and port, then its path. A web
@@ -96,11 +98,17 @@ function frameStyle(look: FrameLook): string {
       ? `a{color:light-dark(${value(look.lightLink)},${value(look.link)})}
 :where([${INK}]){color:${value(look.lightInk)}}`
       : `a{color:${value(look.link)}}`;
+  // A frame narrower than the 600 pixels desktop mail is set at, as a phone's is, fits each table
+  // set wider within it, so its text wraps at full size rather than the whole message scaling down.
+  // The mail's own rules for a table's width still win. A wider frame keeps every table as sent,
+  // since `min()` would also change how a table sets the width of a cell it lies in.
+  const fit = `@media (max-width:599px){:where(table[style*="${WIDTH}:"]){width:min(100%,var(${WIDTH}))!important}}`;
   return `:root{color-scheme:${look.colorScheme};background:${value(look.paper)};color:${value(look.ink)};font:${value(look.font)};overflow-wrap:break-word;-webkit-text-size-adjust:100%}
 :root:not(#tm),body:not(#tm){height:auto!important;min-height:0!important}
 body{margin:0}
 ${onKept}
 img{max-width:100%;height:auto}
+${fit}
 img[${HELD}]{background:color-mix(in oklab,currentcolor 8%,transparent) url("${HELD_ICON}") center/min(20px,80%) no-repeat;border-radius:4px}
 img[${HELD}]:not([width]):not([height]){vertical-align:middle}
 pre,code,kbd,samp,tt{font-family:${value(look.monospace)}}

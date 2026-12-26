@@ -238,6 +238,28 @@ for (const type of BROWSERS) {
         },
       );
 
+      test('fits tables set at a desktop’s width to a phone’s, and shows them as sent on a desktop', async () => {
+        const painted = real.find(({ name }) => name === 'painted-newsletter.html')?.html ?? '';
+        const shown = async (width: number) => {
+          const page = await browser.newPage({ viewport: { width, height: 800 } });
+          await show(page, [{ html: painted, images: 'blocked' }]);
+          const seen = await page.locator('iframe').evaluate((frame: HTMLIFrameElement) => ({
+            frame: frame.offsetWidth,
+            scaled: frame.style.transform !== '',
+            sheet: Math.round(
+              frame.contentDocument?.querySelector('table table')?.getBoundingClientRect().width ??
+                0,
+            ),
+          }));
+          await page.close();
+          return seen;
+        };
+        const phone = await shown(390);
+        expect(phone.scaled).toBe(false);
+        expect(phone.sheet).toBeLessThanOrEqual(phone.frame);
+        expect(await shown(900)).toMatchObject({ scaled: false, sheet: 600 });
+      });
+
       test('stops growing when the message is sized by the frame itself', async () => {
         const tall = hostile.find(({ name }) => name === 'frame-height.html')?.html ?? '';
         const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
