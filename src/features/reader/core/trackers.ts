@@ -9,6 +9,10 @@
  * - or it is hidden, by its own inline style or an ancestor's, or by `hidden`, and no rule of the
  *   message's own styles could show it, as a logo for dark mode or a picture for phones is shown.
  * A wide spacer, such as 600 by 1, is not small, and stays.
+ *
+ * An address a tracker would load from loads nowhere else in its message either, as another image or
+ * a CSS resource, whether it comes before the tracker or after. An address is what a server is
+ * asked for, so a fragment makes no other.
  */
 
 /** One service's open-tracking addresses: a host, a path, or both. */
@@ -173,9 +177,9 @@ function revealers(css: Iterable<string>): Revealer[] {
 }
 
 /**
- * Whether the images of one message would go unseen, asked of each as the sanitizer reaches it:
- * after its ancestors are sanitized, and before its own attributes are. `css` gives the message's
- * style sheets as it wrote them, and is read only once some image is hidden.
+ * Whether the images of one message would go unseen, asked of each before the sanitizer walks the
+ * message, so every element and style sheet reads as the message wrote it. `css` gives the
+ * message's style sheets, and is read only once some image is hidden.
  */
 export function unseenImages(css: (document: Document) => Iterable<string>) {
   // Whether an element, or one it lies inside, hides what it holds.

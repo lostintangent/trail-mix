@@ -25,7 +25,7 @@ let harness: Harness;
 let canary: Canary;
 let hostile: { name: string; html: string }[];
 let real: { name: string; html: string }[];
-let trackers: { name: string; html: string; keep: string[]; track: string[] }[];
+let trackers: { name: string; html: string; keep: string[]; track: string[]; kept: number }[];
 
 beforeAll(async () => {
   canary = serveCanary();
@@ -316,9 +316,18 @@ for (const type of BROWSERS) {
       const shown = (images: Shown['images']) => trackers.map(({ html }) => ({ html, images }));
       let allowed: Observation;
       let blocked: Observation;
+      // How many images each message's frame holds while its sender's images are held back.
+      let images: number[];
       beforeAll(async () => {
         allowed = await observe(browser, shown('allowed'));
-        blocked = await observe(browser, shown('blocked'));
+        const page = await browser.newPage();
+        blocked = await observe(browser, shown('blocked'), page);
+        images = await page.evaluate(() =>
+          [...document.querySelectorAll<HTMLIFrameElement>('[data-mail] iframe')].map(
+            (frame) => frame.contentDocument?.images.length ?? -1,
+          ),
+        );
+        await page.close();
       }, 30_000);
 
       test('load nothing, while every other image loads once its sender is allowed', () => {
@@ -335,6 +344,10 @@ for (const type of BROWSERS) {
         expect(blocked.results.map((result) => result.trackers)).toEqual(counts);
       });
 
+      test('hold no place, so the images held back are those that load once allowed', () => {
+        expect(images).toEqual(trackers.map(({ kept }) => kept));
+      });
+
       test('leave nothing to say is hidden when they were a message’s only remote images', () => {
         expect(blocked.proxied).toEqual([]);
         expect(blocked.canary).toEqual([]);
@@ -343,6 +356,7 @@ for (const type of BROWSERS) {
             trackers.map(({ name }, i) => [name, blocked.results[i]?.blockedImages]),
           ),
         ).toEqual({
+          'copies.html': true,
           'hidden.html': true,
           'only-pixels.html': false,
           'services.html': true,
@@ -355,17 +369,22 @@ for (const type of BROWSERS) {
 
 /**
  * The remote addresses a message of the trackers corpus names, apart, as the corpus marks them:
- * each with "keep" in it must load once images are allowed, and every other is a tracker.
+ * each with "keep" in it must load once images are allowed, and every other is a tracker. An
+ * address is what a server is asked for, so a fragment makes no other. `kept` counts the images
+ * that load from a "keep" address.
  */
-function addresses(html: string): { keep: string[]; track: string[] } {
+function addresses(html: string): { keep: string[]; track: string[]; kept: number } {
   const urls = new Set(
-    (html.match(/https?:\/\/[^\s"'()<>]+/g) ?? []).map(
-      (url) => new URL(url.replaceAll('&amp;', '&')).href,
-    ),
+    (html.match(/https?:\/\/[^\s"'()<>]+/g) ?? []).map((written) => {
+      const url = new URL(written.replaceAll('&amp;', '&'));
+      url.hash = '';
+      return url.href;
+    }),
   );
   return {
     keep: [...urls].filter((url) => url.includes('keep')),
     track: [...urls].filter((url) => !url.includes('keep')),
+    kept: (html.match(/<img\b[^>]*>/g) ?? []).filter((image) => image.includes('keep')).length,
   };
 }
 

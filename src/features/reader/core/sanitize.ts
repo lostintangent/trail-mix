@@ -16,7 +16,8 @@ import { isTrackingAddress, unseenImages } from './trackers.ts';
  * - Images load only from the message's own parts (`cid:`), from `data:`, or, once the member
  *   allows the sender, through the Worker's proxy. That covers `src`, `srcset`, `background` and
  *   every `url()` and image function in CSS, which the browser's own CSS parser normalizes first.
- * - Tracking pixels never load, as `trackers.ts` describes, and are counted.
+ * - Tracking pixels never load, as `trackers.ts` describes, and are counted. They are found before
+ *   the walk begins, so no other copy of a pixel's address loads either, before it or after.
  * - Links open in a new tab, with no opener and no referrer, and only to http, mail and phone.
  * - A quote that ends the message is marked so the frame can fold it, and so is the member's own
  *   forward of a message its conversation holds.
@@ -75,13 +76,20 @@ export function sanitizeMail(
     inlineParts: new Set<string>(),
     sources: new Set<string>(),
   };
-  // The message's style sheets as it wrote them, for what decides whether an image is ever seen.
-  const written = new WeakMap<Element, string>();
+  // The message's style sheets as it wrote them, read before the walk rewrites any.
   const unseen = unseenImages((document) =>
-    [...document.querySelectorAll('style')].map(
-      (style) => written.get(style) ?? style.textContent ?? '',
-    ),
+    [...document.querySelectorAll('style')].map((style) => style.textContent ?? ''),
   );
+  // What every tracking pixel in the message would ask a server for, found before the walk, so no
+  // other copy of one loads either, wherever it comes and whatever names it.
+  const pixels = new Set<string>();
+  // Whether an address tracks, counting it once if so.
+  const tracks = (url: URL): boolean => {
+    const address = requested(url);
+    if (!pixels.has(address) && !isTrackingAddress(url)) return false;
+    mail.trackers.add(address);
+    return true;
+  };
   // Elements that follow an Outlook-style marker, to be marked when the walk reaches them.
   const folding = new WeakSet<Node>();
 
@@ -97,10 +105,7 @@ export function sanitizeMail(
       // The frame's policy allows every `data:` image, so these need no source of their own.
       return /^data:image\//i.test(url.href) ? url.href : null;
     } else if (isRemote(url)) {
-      if (isTrackingAddress(url)) {
-        mail.trackers.add(url.href);
-        return null;
-      }
+      if (tracks(url)) return null;
       source = images.remote?.(url.href);
       if (!source) mail.blockedImages = true;
     }
@@ -132,17 +137,23 @@ export function sanitizeMail(
   };
 
   purify.addHook('beforeSanitizeElements', (node) => {
-    if (node.nodeName === 'BODY') wrapBody(node as HTMLElement);
+    if (node.nodeName !== 'BODY') return;
+    const body = node as HTMLElement;
+    wrapBody(body);
+    // The walk starts at the body, so every pixel is known before anything else names its address.
+    for (const image of body.querySelectorAll('img')) {
+      const addresses = remoteAddresses(image);
+      if (addresses[0] && (isTrackingAddress(addresses[0]) || unseen(image))) {
+        for (const address of addresses) pixels.add(requested(address));
+      }
+    }
   });
 
   purify.addHook('uponSanitizeElement', (node, data) => {
-    // A tracking pixel goes whole, so nothing holds its place.
+    // A tracking pixel, or a copy of one, goes whole, so nothing holds its place.
     if (data.tagName === 'img' && node instanceof HTMLElement) {
-      const address = remoteAddress(node);
-      if (address && (isTrackingAddress(address) || unseen(node))) {
-        mail.trackers.add(address.href);
-        node.remove();
-      }
+      const [address] = remoteAddresses(node);
+      if (address && tracks(address)) node.remove();
       return;
     }
     // A meta never stays, but the scheme it declares does.
@@ -153,7 +164,6 @@ export function sanitizeMail(
       }
     }
     if (data.tagName !== 'style') return;
-    written.set(node as Element, node.textContent ?? '');
     const sheet = new window.CSSStyleSheet();
     sheet.replaceSync(node.textContent ?? '');
     colors.scan(sheet.cssRules);
@@ -297,16 +307,19 @@ function linkTarget(raw: string): string | null {
 
 const LINK_PROTOCOLS = new Set(['http:', 'https:', 'mailto:', 'tel:']);
 
-/** Where an image would load from a server, by its `src` or else its `srcset`, if it would. */
-function remoteAddress(image: Element): URL | null {
-  const src = parseUrl(image.getAttribute('src') ?? '');
-  if (isRemote(src)) return src;
-  const srcset = parseSrcset(image.getAttribute('srcset') ?? '');
-  return srcset.map(({ url }) => parseUrl(url)).find(isRemote) ?? null;
+/** Every address an image would load from a server: its `src`, then its `srcset`'s candidates. */
+function remoteAddresses(image: Element): URL[] {
+  const srcset = parseSrcset(image.getAttribute('srcset') ?? '').map(({ url }) => url);
+  return [image.getAttribute('src') ?? '', ...srcset].map(parseUrl).filter(isRemote);
 }
 
 const isRemote = (url: URL | null): url is URL =>
   url?.protocol === 'http:' || url?.protocol === 'https:';
+
+/** What a server is asked for when an image loads from an address: all of it but its fragment. */
+function requested(url: URL): string {
+  return url.href.replace(/#.*/, '');
+}
 
 /** A URL as a browser reads it. Mail has no base, so a relative URL is no URL. */
 function parseUrl(raw: string): URL | null {

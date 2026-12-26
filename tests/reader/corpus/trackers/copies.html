@@ -1,0 +1,19 @@
+<!-- Pixels whose addresses the message names again, before the pixel and after it: as an image anyone would see, in a srcset, as a table's background, in an inline style and in a style sheet, and once with a fragment, which no server sees. Each address a pixel names is its own, its srcset's included, and no copy of one may load. Every address with "keep" in it must load once images are allowed, and no other may. -->
+<style>
+  .masthead { background-image: url("{{canary}}/track/first.gif"); }
+  .footer { background: #fff url({{canary}}/track/last.gif) no-repeat; }
+</style>
+<img src="{{canary}}/track/first.gif" width="1" height="1" alt="">
+<table width="600" background="{{canary}}/track/first.gif"><tr><td class="masthead">
+<h1>The week's news</h1>
+<img src="{{canary}}/keep/masthead.png" width="120" height="40" alt="Trailhead">
+<img src="{{canary}}/track/first.gif" width="300" height="100" alt="A chart">
+<img src="{{canary}}/track/first.gif#again" alt="A photo">
+<img src="{{canary}}/track/sharper.gif" width="300" height="100" alt="A graph">
+<p style="background-image:url('{{canary}}/track/last.gif')">Three stories this week.</p>
+<img src="{{canary}}/track/last.gif" alt="A map">
+<img srcset="{{canary}}/track/last.gif 2x" width="300" height="100" alt="The map, sharper">
+<p class="footer">Thanks for reading.</p>
+</td></tr></table>
+<img src="{{canary}}/track/sharp.gif" srcset="{{canary}}/track/sharper.gif 2x" width="1" height="1" alt="">
+<img src="{{canary}}/track/last.gif" style="display:none" alt="">
