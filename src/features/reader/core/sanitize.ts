@@ -2,7 +2,7 @@ import DOMPurify from 'dompurify';
 import { hexOf } from '../../../shared/color.ts';
 import { mailColors, type Adapted, type DarkPaper, type Paper } from './colors.ts';
 import { keepSafeRules, rewriteCssResources } from './css.ts';
-import { FOLD, HELD, INK, WIDTH } from './frame.ts';
+import { FOLD, HELD, INK, INSET, NARROW_INSET, WIDTH } from './frame.ts';
 import { foldingQuote } from './quotes.ts';
 import { parseSrcset, rewriteSrcset } from './srcset.ts';
 import { isTrackingAddress, unseenImages } from './trackers.ts';
@@ -25,8 +25,9 @@ import { isTrackingAddress, unseenImages } from './trackers.ts';
  * - The colors the message sets are rewritten to read on the dark theme's paper as well, and its
  *   styles for a color scheme follow the theme's, as `colors.ts` describes. Text on a light color
  *   kept as sent is marked, or given a rule, to take the light theme's ink in the dark theme.
- * - A table set at a width in pixels carries it in a property of its own, which a frame narrower
- *   than desktop mail fits the table within, as `frame.ts` writes.
+ * - A table set at a width in pixels carries it in a property of its own, and a cell set wider than
+ *   a phone's inset at either side is marked, so a frame narrower than desktop mail fits the table
+ *   within it and narrows the inset, as `frame.ts` writes.
  *
  * The frame is a second, independent wall: a sandbox without scripts or forms, and a content
  * security policy that names exactly the images this sanitizer let through, as `frame.ts` writes.
@@ -130,14 +131,28 @@ export function sanitizeMail(
   // Images from a pixel's address that keep the place they state, though nothing ever loads there.
   const copies = new WeakSet<Element>();
   const lightInk = hexOf(dark.lightInk);
-  // The frame has a doctype and the message's own document none, which would read a width with no
-  // unit as pixels, so a table's style is read in a document like the frame's.
+  // The frame has a doctype and the message's own document none, which would read a length with no
+  // unit as pixels, so an element's own style is read in a document like the frame's.
   const asFramed = window.document.implementation.createHTMLDocument('').createElement('div');
-  // The width in pixels a table is set at: its style's, or else its attribute's. A width its style
-  // sets in any other unit is the one it keeps.
-  const tableWidth = (table: Element) => {
-    asFramed.setAttribute('style', table.getAttribute('style') ?? '');
-    return pixelsOf(asFramed.style.width || table.getAttribute('width'));
+  const framedStyle = (element: Element) => {
+    asFramed.setAttribute('style', element.getAttribute('style') ?? '');
+    return asFramed.style;
+  };
+  // What a narrow frame fits to its width. A table carries the width in pixels it is set at, its
+  // style's or else its attribute's, since a width its style sets in any other unit is the one it
+  // keeps. It goes at the end of the table's style as text, so the mail's own is never rewritten.
+  const fitTable = (table: Element) => {
+    const width = pixelsOf(framedStyle(table).width || table.getAttribute('width'));
+    const style = table.getAttribute('style');
+    if (width) table.setAttribute('style', `${style ? `${style};` : ''}${WIDTH}:${width}px`);
+  };
+  // A cell marks each side its style sets an inset at wider than a narrow frame keeps.
+  const fitCell = (cell: Element) => {
+    if (!cell.getAttribute('style')?.includes('padding')) return;
+    const { paddingLeft, paddingRight } = framedStyle(cell);
+    const wide = (inset: string) => (pixelsOf(inset) ?? 0) > NARROW_INSET;
+    const sides = [wide(paddingLeft) && 'left', wide(paddingRight) && 'right'].filter(Boolean);
+    if (sides.length) cell.setAttribute(INSET, sides.join(' '));
   };
 
   const adaptAttribute = (element: Element, name: 'color' | 'background-color', value: string) => {
@@ -257,11 +272,8 @@ export function sanitizeMail(
     const color = element.localName === 'font' ? element.getAttribute('color') : null;
     if (color !== null) adaptAttribute(element, 'color', color);
     if (inked.has(element)) element.setAttribute(INK, '');
-    if (element.localName === 'table') {
-      const width = tableWidth(element);
-      const style = element.getAttribute('style');
-      if (width) element.setAttribute('style', `${style ? `${style};` : ''}${WIDTH}:${width}px`);
-    }
+    if (element.localName === 'table') fitTable(element);
+    if (element.localName === 'td' || element.localName === 'th') fitCell(element);
     // An image held back keeps its place, drawn quietly, unless a source of its own still loads.
     // So does a copy of a pixel's address, untinted, since allowing the sender never shows it.
     const standsIn = held.has(element) || copies.has(element);

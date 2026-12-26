@@ -2,7 +2,7 @@
  * The document a message's frame shows: the sanitized markup on the reader's theme, under a
  * content security policy that names exactly the images the sanitizer let through. The frame draws
  * the marks the sanitizer leaves on the markup: the quote that folds, text that takes the light
- * theme's ink, an image held back, and the width a table is set at.
+ * theme's ink, an image held back, the width a table is set at, and a cell's wide inset.
  */
 
 /** How the frame looks: values resolved from the reader's theme, never from the message. */
@@ -71,8 +71,15 @@ export const FOLD = 'data-tm-quote';
 export const INK = 'data-tm-ink';
 /** Marks an image held back until the member allows its sender's images, as its frame draws it. */
 export const HELD = 'data-tm-held';
-/** Carries the width in pixels a table is set at, which a narrow frame fits it within. */
+/** Carries the width in pixels a table is set at, which a narrow frame fits the table within. */
 export const WIDTH = '--tm-width';
+/**
+ * Marks the sides, `left` and `right`, at which a cell's style sets an inset wider than a narrow
+ * frame keeps.
+ */
+export const INSET = 'data-tm-inset';
+/** The widest inset in pixels a cell keeps at either side in a narrow frame. */
+export const NARROW_INSET = 12;
 
 /**
  * An image URL as a content security policy source: its scheme, host and port, then its path. A web
@@ -89,6 +96,13 @@ function cspSource(url: string): string {
     : '';
 }
 
+/**
+ * A table whose spacing draws something: its own border's rules, or the gaps between cells that
+ * paint a background or a border of their own.
+ */
+const SPACED =
+  '[border]:not([border="0"]),:has(>*>tr>:is([bgcolor],[background],[style*=background i],[style*=border i]))';
+
 function frameStyle(look: FrameLook): string {
   const value = (css: string) => css.replace(/[<>{};]/g, '');
   // In the dark theme, what lies on a color the message keeps as sent is in the light scheme, so
@@ -98,11 +112,19 @@ function frameStyle(look: FrameLook): string {
       ? `a{color:light-dark(${value(look.lightLink)},${value(look.link)})}
 :where([${INK}]){color:${value(look.lightInk)}}`
       : `a{color:${value(look.link)}}`;
-  // A frame narrower than the 600 pixels desktop mail is set at, as a phone's is, fits each table
-  // set wider within it, so its text wraps at full size rather than the whole message scaling down.
-  // The mail's own rules for a table's width still win. A wider frame keeps every table as sent,
-  // since `min()` would also change how a table sets the width of a cell it lies in.
-  const fit = `@media (max-width:599px){:where(table[style*="${WIDTH}:"]){width:min(100%,var(${WIDTH}))!important}}`;
+  // A frame narrower than the 600 pixels desktop mail is set at, as a phone's is, gives its text the
+  // width desktop mail spends around it, so the text wraps at full size rather than the whole
+  // message scaling down. Each table set wider fits within it, a table that sets no spacing of its
+  // own drops the browser's default, and a cell's inset wider than `NARROW_INSET` narrows to it. A
+  // table whose spacing draws something keeps it. The mail's own rules for any of these still win.
+  // The inset is a fixed length, since one that grew with the frame would grow as the reader
+  // widens the frame to measure mail wider still. A wider frame keeps everything as sent, since
+  // `min()` would also change how a table sets the width of a cell it lies in.
+  const fit = `@media (max-width:599px){:where(table[style*="${WIDTH}:"]){width:min(100%,var(${WIDTH}))!important}
+:where(table:not([cellspacing],${SPACED})){border-spacing:0}
+:where(table:not([cellpadding],${SPACED})>*>tr>*){padding:0}
+:where([${INSET}~=left]){padding-left:${NARROW_INSET}px!important}
+:where([${INSET}~=right]){padding-right:${NARROW_INSET}px!important}}`;
   return `:root{color-scheme:${look.colorScheme};background:${value(look.paper)};color:${value(look.ink)};font:${value(look.font)};overflow-wrap:break-word;-webkit-text-size-adjust:100%}
 :root:not(#tm),body:not(#tm){height:auto!important;min-height:0!important}
 body{margin:0}

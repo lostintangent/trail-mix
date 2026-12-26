@@ -2,7 +2,12 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { Browser, Page } from 'playwright';
 import { forwardOf, withForward } from '../../src/features/composer/core/forward.ts';
 import { renderMarkdown } from '../../src/features/composer/core/markdown.ts';
-import { frameDocument, HELD, type FrameLook } from '../../src/features/reader/core/frame.ts';
+import {
+  frameDocument,
+  HELD,
+  NARROW_INSET,
+  type FrameLook,
+} from '../../src/features/reader/core/frame.ts';
 import {
   BROWSERS,
   corpus,
@@ -260,6 +265,40 @@ for (const type of BROWSERS) {
         expect(await shown(900)).toMatchObject({ scaled: false, sheet: 600 });
       });
 
+      test('gives a desktop digest’s text the width its tables’ spacing and insets take, on a phone', async () => {
+        const digest = real.find(({ name }) => name === 'digest.html')?.html ?? '';
+        const shown = async (width: number) => {
+          const page = await browser.newPage({ viewport: { width, height: 800 } });
+          await show(page, [{ html: digest, images: 'blocked' }]);
+          const seen = await page.locator('iframe').evaluate((frame: HTMLIFrameElement) => ({
+            frame: frame.offsetWidth,
+            heading: frame.contentDocument?.querySelector('h2')?.getBoundingClientRect().width,
+          }));
+          await page.close();
+          return seen;
+        };
+        // Five tables deep, in a cell set 30 pixels in at each side.
+        const phone = await shown(390);
+        expect(phone.heading).toBe(phone.frame - 2 * NARROW_INSET);
+        // A desktop keeps every table's spacing and the cell's inset.
+        expect((await shown(900)).heading).toBeLessThan(600 - 2 * 30);
+      });
+
+      test('keeps the gaps that draw a grid between painted cells, on a phone', async () => {
+        const grid = `<table bgcolor="#888888" width="100%"><tr>
+          <td bgcolor="#ffffff">Day</td><td bgcolor="#ffffff">Miles</td></tr></table>`;
+        const page = await browser.newPage({ viewport: { width: 390, height: 800 } });
+        await show(page, [{ html: grid, images: 'blocked' }]);
+        const gap = await page.locator('iframe').evaluate((frame: HTMLIFrameElement) => {
+          const [day, miles] = [...(frame.contentDocument?.querySelectorAll('td') ?? [])];
+          return (
+            (miles?.getBoundingClientRect().left ?? 0) - (day?.getBoundingClientRect().right ?? 0)
+          );
+        });
+        expect(gap).toBeGreaterThan(0);
+        await page.close();
+      });
+
       test('stops growing when the message is sized by the frame itself', async () => {
         const tall = hostile.find(({ name }) => name === 'frame-height.html')?.html ?? '';
         const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
@@ -504,6 +543,7 @@ const REAL: Record<string, { reply: string; quoted?: string }> = {
     quoted: 'Shall we hike on Saturday',
   },
   'dark-scheme.html': { reply: 'Permit 2026-0417 covers two nights' },
+  'digest.html': { reply: 'Color Selection' },
   'forward.html': { reply: 'Park at the north lot' },
   'github-notification.html': { reply: 'Should a loop allow a short road walk' },
   'gmail-reply.html': {
