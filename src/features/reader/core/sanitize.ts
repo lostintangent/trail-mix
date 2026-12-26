@@ -16,8 +16,9 @@ import { isTrackingAddress, unseenImages } from './trackers.ts';
  * - Images load only from the message's own parts (`cid:`), from `data:`, or, once the member
  *   allows the sender, through the Worker's proxy. That covers `src`, `srcset`, `background` and
  *   every `url()` and image function in CSS, which the browser's own CSS parser normalizes first.
- * - Tracking pixels never load, as `trackers.ts` describes, and are counted. They are found before
- *   the walk begins, so no other copy of a pixel's address loads either, before it or after.
+ * - Tracking pixels never load, as `trackers.ts` describes, and are counted. They go before the
+ *   walk begins, so no other copy of a pixel's address loads either, before it or after, though
+ *   one that says how large it is keeps its place.
  * - Links open in a new tab, with no opener and no referrer, and only to http, mail and phone.
  * - A quote that ends the message is marked so the frame can fold it, and so is the member's own
  *   forward of a message its conversation holds.
@@ -124,6 +125,8 @@ export function sanitizeMail(
   const inked = new WeakSet<Element>();
   // Images whose source is held back until the member allows the sender's images.
   const held = new WeakSet<Element>();
+  // Images from a pixel's address that keep the place they state, though nothing ever loads there.
+  const copies = new WeakSet<Element>();
   const lightInk = hexOf(dark.lightInk);
 
   const adaptAttribute = (element: Element, name: 'color' | 'background-color', value: string) => {
@@ -140,20 +143,28 @@ export function sanitizeMail(
     if (node.nodeName !== 'BODY') return;
     const body = node as HTMLElement;
     wrapBody(body);
-    // The walk starts at the body, so every pixel is known before anything else names its address.
+    // The walk starts at the body, so every pixel goes, with its addresses known, before anything
+    // else could name one. It goes whole, so nothing holds its place.
     for (const image of body.querySelectorAll('img')) {
-      const addresses = remoteAddresses(image);
-      if (addresses[0] && (isTrackingAddress(addresses[0]) || unseen(image))) {
-        for (const address of addresses) pixels.add(requested(address));
-      }
+      // A picture's sources may load in its image's place, so the picture goes with it.
+      const picture = image.parentElement?.localName === 'picture' ? image.parentElement : image;
+      const addresses = [...picture.querySelectorAll('source'), image].flatMap(remoteAddresses);
+      const [first] = addresses;
+      if (!first || !(isTrackingAddress(first) || unseen(image))) continue;
+      for (const address of addresses) pixels.add(requested(address));
+      mail.trackers.add(requested(first));
+      picture.remove();
     }
   });
 
   purify.addHook('uponSanitizeElement', (node, data) => {
-    // A tracking pixel, or a copy of one, goes whole, so nothing holds its place.
+    // A copy of a pixel's address keeps the place it states, and loads nothing.
     if (data.tagName === 'img' && node instanceof HTMLElement) {
       const [address] = remoteAddresses(node);
-      if (address && tracks(address)) node.remove();
+      if (address && tracks(address)) {
+        if (statesSize(node)) copies.add(node);
+        else node.remove();
+      }
       return;
     }
     // A meta never stays, but the scheme it declares does.
@@ -208,7 +219,9 @@ export function sanitizeMail(
       case 'src': {
         if (tag !== 'img') return keep(null);
         const source = imageSource(value);
-        if (source === null && isRemote(parseUrl(value))) held.add(element);
+        if (source === null && isRemote(parseUrl(value)) && !copies.has(element)) {
+          held.add(element);
+        }
         return keep(source);
       }
       case 'srcset':
@@ -234,9 +247,11 @@ export function sanitizeMail(
     if (color !== null) adaptAttribute(element, 'color', color);
     if (inked.has(element)) element.setAttribute(INK, '');
     // An image held back keeps its place, drawn quietly, unless a source of its own still loads.
-    if (held.has(element) && !element.hasAttribute('src') && !element.hasAttribute('srcset')) {
-      element.setAttribute('src', heldImage(element));
-      element.setAttribute(HELD, '');
+    // So does a copy of a pixel's address, untinted, since allowing the sender never shows it.
+    const standsIn = held.has(element) || copies.has(element);
+    if (standsIn && !element.hasAttribute('src') && !element.hasAttribute('srcset')) {
+      element.setAttribute('src', emptyPicture(element));
+      if (held.has(element)) element.setAttribute(HELD, '');
     }
     if (element.hasAttribute('href')) {
       element.setAttribute('target', '_blank');
@@ -307,7 +322,10 @@ function linkTarget(raw: string): string | null {
 
 const LINK_PROTOCOLS = new Set(['http:', 'https:', 'mailto:', 'tel:']);
 
-/** Every address an image would load from a server: its `src`, then its `srcset`'s candidates. */
+/**
+ * Every address an image, or a picture's source, would load from a server: its `src`, then its
+ * `srcset`'s candidates.
+ */
 function remoteAddresses(image: Element): URL[] {
   const srcset = parseSrcset(image.getAttribute('srcset') ?? '').map(({ url }) => url);
   return [image.getAttribute('src') ?? '', ...srcset].map(parseUrl).filter(isRemote);
@@ -339,13 +357,19 @@ function contentIdOf(url: URL): string {
   return id.replace(/^<|>$/g, '');
 }
 
+/** Whether an image says how large it is drawn, by its attributes or its own style. */
+function statesSize(image: HTMLElement): boolean {
+  const { width, height } = image.style;
+  return image.hasAttribute('width') || image.hasAttribute('height') || !!width || !!height;
+}
+
 /**
- * What a held image shows instead of its source: an empty picture as large as its attributes say
- * the source is, so it keeps its place and its proportions, and the browser draws no broken image
- * over it. One whose attributes give one side takes three times as wide as tall, and one with none
- * a small square, as an icon in a line of text would be.
+ * What an image that doesn't load shows instead of its source: an empty picture as large as its
+ * attributes say the source is, so it keeps its place and its proportions, and the browser draws no
+ * broken image over it. One whose attributes give one side takes three times as wide as tall, and
+ * one with none a small square, as an icon in a line of text would be.
  */
-function heldImage(image: Element): string {
+function emptyPicture(image: Element): string {
   const side = (name: string) => {
     const pixels = Number(/^\s*(\d+)\s*(px)?\s*$/i.exec(image.getAttribute(name) ?? '')?.[1]);
     return pixels > 0 && pixels <= 10_000 ? pixels : undefined;

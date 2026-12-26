@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { Browser, Page } from 'playwright';
 import { forwardOf, withForward } from '../../src/features/composer/core/forward.ts';
 import { renderMarkdown } from '../../src/features/composer/core/markdown.ts';
+import { HELD } from '../../src/features/reader/core/frame.ts';
 import {
   BROWSERS,
   corpus,
@@ -316,16 +317,18 @@ for (const type of BROWSERS) {
       const shown = (images: Shown['images']) => trackers.map(({ html }) => ({ html, images }));
       let allowed: Observation;
       let blocked: Observation;
-      // How many images each message's frame holds while its sender's images are held back.
-      let images: number[];
+      // How many images each message's frame holds back until its sender's images are allowed.
+      let held: number[];
       beforeAll(async () => {
         allowed = await observe(browser, shown('allowed'));
         const page = await browser.newPage();
         blocked = await observe(browser, shown('blocked'), page);
-        images = await page.evaluate(() =>
-          [...document.querySelectorAll<HTMLIFrameElement>('[data-mail] iframe')].map(
-            (frame) => frame.contentDocument?.images.length ?? -1,
-          ),
+        held = await page.evaluate(
+          (mark) =>
+            [...document.querySelectorAll<HTMLIFrameElement>('[data-mail] iframe')].map(
+              (frame) => frame.contentDocument?.querySelectorAll(`img[${mark}]`).length ?? -1,
+            ),
+          HELD,
         );
         await page.close();
       }, 30_000);
@@ -344,8 +347,32 @@ for (const type of BROWSERS) {
         expect(blocked.results.map((result) => result.trackers)).toEqual(counts);
       });
 
-      test('hold no place, so the images held back are those that load once allowed', () => {
-        expect(images).toEqual(trackers.map(({ kept }) => kept));
+      test('are never held back, nor their copies, so what is held back loads once allowed', () => {
+        expect(held).toEqual(trackers.map(({ kept }) => kept));
+      });
+
+      test('hold no place, while copies of their address keep the places they state', async () => {
+        // A copy of a pixel's address keeps its place, so the message lays out as it would with no
+        // pixel there to copy, and so with nothing to keep its other images from loading.
+        const spacers = trackers.find(({ name }) => name === 'spacers.html')?.html ?? '';
+        const alone = spacers.replace(/<img [^>]*width="1" height="1"[^>]*>/, '');
+        expect(alone).not.toBe(spacers);
+        const page = await browser.newPage();
+        await show(
+          page,
+          [spacers, alone].map((html) => ({ html, images: 'allowed' as const })),
+        );
+        const [copied, original] = await page.evaluate(() =>
+          [...document.querySelectorAll<HTMLIFrameElement>('[data-mail] iframe')].map((frame) =>
+            [...(frame.contentDocument?.querySelectorAll('td') ?? [])].map((cell) => {
+              const { x, y, width, height } = cell.getBoundingClientRect();
+              return { x, y, width, height };
+            }),
+          ),
+        );
+        await page.close();
+        expect(original).toHaveLength(7);
+        expect(copied).toEqual(original);
       });
 
       test('leave nothing to say is hidden when they were a message’s only remote images', () => {
@@ -359,8 +386,11 @@ for (const type of BROWSERS) {
           'copies.html': true,
           'hidden.html': true,
           'only-pixels.html': false,
+          'picture.html': true,
           'services.html': true,
           'sized.html': true,
+          // Its spacers keep their places but never load, so allowing the sender changes nothing.
+          'spacers.html': false,
         });
       });
     });

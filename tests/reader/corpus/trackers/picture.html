@@ -1,0 +1,7 @@
+<!-- Pixels drawn by a picture, whose sources may load in its image's place, so their addresses are the pixel's too, the source a browser would choose included, and no copy of one may load. Every address with "keep" in it must load once images are allowed, and no other may. -->
+<p>Your order has shipped.</p>
+<img src="{{canary}}/keep/parcel.png" width="300" height="100" alt="Your parcel">
+<picture><source srcset="{{canary}}/track/source.gif"><img width="1" height="1" alt=""></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="{{canary}}/track/dark.gif"><source srcset="{{canary}}/track/light.gif"><img style="display:none" alt=""></picture>
+<p>Follow your parcel at any time.</p>
+<img src="{{canary}}/track/light.gif" width="300" height="100" alt="Its route">

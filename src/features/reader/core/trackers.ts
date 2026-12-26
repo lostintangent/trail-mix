@@ -1,7 +1,7 @@
 /**
  * Tracking pixels: images in a message only to tell its sender when it was opened, and from where.
- * The sanitizer drops them as it walks the message, before anything loads, whether or not the member
- * allows the sender's images, and counts them for the message's sheet.
+ * The sanitizer drops them before it walks the message, so before anything loads, whether or not the
+ * member allows the sender's images, and counts them for the message's sheet.
  *
  * An image that would load from a server is a tracker when
  * - its address is a mail service's open-tracking address, listed here;
@@ -10,9 +10,13 @@
  *   message's own styles could show it, as a logo for dark mode or a picture for phones is shown.
  * A wide spacer, such as 600 by 1, is not small, and stays.
  *
+ * A picture's sources may load in its image's place, so their addresses are its image's too.
+ *
  * An address a tracker would load from loads nowhere else in its message either, as another image or
  * a CSS resource, whether it comes before the tracker or after. An address is what a server is
- * asked for, so a fragment makes no other.
+ * asked for, so a fragment makes no other. Another image from it is no tracker, so it keeps the
+ * place it says it takes, empty, as a spacer the message also sizes at 1 by 1 still holds its other
+ * cells open, and goes only if it says nothing of its size.
  */
 
 /** One service's open-tracking addresses: a host, a path, or both. */
