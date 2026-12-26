@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { Browser, Page } from 'playwright';
 import { forwardOf, withForward } from '../../src/features/composer/core/forward.ts';
 import { renderMarkdown } from '../../src/features/composer/core/markdown.ts';
-import { HELD } from '../../src/features/reader/core/frame.ts';
+import { frameDocument, HELD, type FrameLook } from '../../src/features/reader/core/frame.ts';
 import {
   BROWSERS,
   corpus,
@@ -199,6 +199,44 @@ for (const type of BROWSERS) {
         expect((await images()).map(({ held }) => held)).toEqual([false, false, false, false]);
         await page.close();
       });
+
+      // The iPhone app hands the sanitizer handles of its own scheme, which its web view answers,
+      // and names them as the message's sources. Chromium gives such a URL no host to match, so it
+      // refuses every handle, and only WebKit, the iPhone's engine, has one to load.
+      test.skipIf(type.name() === 'chromium')(
+        'loads the handles of a client’s own scheme that it names, and no other',
+        async () => {
+          const page = await browser.newPage();
+          const asked: string[] = [];
+          page.on('request', (request) => {
+            if (request.url().startsWith('cid:')) asked.push(request.url());
+          });
+          const handles = [
+            'cid://mail/0',
+            'cid://mail/1',
+            'cid://mail/0/more',
+            'cid://other/0',
+            'cid:logo@example.com',
+          ];
+          const html = handles.map((handle) => `<img src="${handle}" alt="">`).join('');
+          const { start } = frameDocument({ html, sources: ['cid://mail/0'] }, LOOK);
+          await page.goto(harness.origin);
+          await page.evaluate((written) => {
+            const frame = document.createElement('iframe');
+            frame.sandbox.value = 'allow-same-origin';
+            document.body.append(frame);
+            frame.contentDocument?.write(written);
+            frame.contentDocument?.close();
+          }, start);
+          await page.waitForFunction(() =>
+            [...(document.querySelector('iframe')?.contentDocument?.images ?? [])].every(
+              (image) => image.complete,
+            ),
+          );
+          expect(asked).toEqual(['cid://mail/0']);
+          await page.close();
+        },
+      );
 
       test('stops growing when the message is sized by the frame itself', async () => {
         const tall = hostile.find(({ name }) => name === 'frame-height.html')?.html ?? '';
@@ -423,6 +461,19 @@ const HOSTILE_PARTS = { 'logo@hostile.example': '/messages/demo/INBOX/1/9/1' };
 
 /** Where the receipt's inline logo is served, as one of its parts. */
 const RECEIPT_LOGO = '/messages/demo/INBOX/1/7/2';
+
+/** A frame's look, for tests that write the frame's document themselves, as a client of it does. */
+const LOOK: FrameLook = {
+  colorScheme: 'light',
+  paper: 'white',
+  ink: 'black',
+  link: 'blue',
+  lightInk: 'black',
+  lightLink: 'blue',
+  font: '16px/1.5 serif',
+  monospace: 'monospace',
+  quotes: 'shown',
+};
 
 /** What each real-world message shows, and hides behind its quote fold. */
 const REAL: Record<string, { reply: string; quoted?: string }> = {

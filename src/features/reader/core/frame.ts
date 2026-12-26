@@ -72,12 +72,19 @@ export const INK = 'data-tm-ink';
 /** Marks an image held back until the member allows its sender's images, as its frame draws it. */
 export const HELD = 'data-tm-held';
 
-/** An image URL as a content security policy source: its origin and path. */
+/**
+ * An image URL as a content security policy source: its scheme, host and port, then its path. A web
+ * URL's origin names the first three. A client's own scheme has no origin, so a handle such as the
+ * iPhone app's `cid://mail/0` is named by its scheme and host, and one with no host by nothing.
+ */
 function cspSource(url: string): string {
   if (!URL.canParse(url)) return '';
   const parsed = new URL(url);
   const path = parsed.pathname.replace(/[;,\s']/g, (c) => `%${c.charCodeAt(0).toString(16)}`);
-  return `${parsed.origin}${path}`;
+  if (parsed.origin !== 'null') return `${parsed.origin}${path}`;
+  return /^[a-z\d-]+(\.[a-z\d-]+)*$/i.test(parsed.host)
+    ? `${parsed.protocol}//${parsed.host}${path}`
+    : '';
 }
 
 function frameStyle(look: FrameLook): string {
