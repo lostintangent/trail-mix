@@ -16,18 +16,15 @@ import { isTrackingAddress, unseenImages } from './trackers.ts';
  * - Images load only from the message's own parts (`cid:`), from `data:`, or, once the member
  *   allows the sender, through the Worker's proxy. That covers `src`, `srcset`, `background` and
  *   every `url()` and image function in CSS, which the browser's own CSS parser normalizes first.
- * - Tracking pixels never load, as `trackers.ts` describes, and are counted. They go before the
- *   walk begins, so no other copy of a pixel's address loads either, before it or after, though
- *   one that says how large it is keeps its place.
+ * - Tracking pixels never load, as `trackers.ts` describes, and are counted.
  * - Links open in a new tab, with no opener and no referrer, and only to http, mail and phone.
  * - A quote that ends the message is marked so the frame can fold it, and so is the member's own
  *   forward of a message its conversation holds.
  * - The colors the message sets are rewritten to read on the dark theme's paper as well, and its
  *   styles for a color scheme follow the theme's, as `colors.ts` describes. Text on a light color
  *   kept as sent is marked, or given a rule, to take the light theme's ink in the dark theme.
- * - A table set at a width in pixels carries it in a property of its own, and a cell set wider than
- *   a phone's inset at either side is marked, so a frame narrower than desktop mail fits the table
- *   within it and narrows the inset, as `frame.ts` writes.
+ * - A table's width in pixels and a cell's wide insets are marked, for a phone's frame to fit, as
+ *   `frame.ts` writes.
  *
  * The frame is a second, independent wall: a sandbox without scripts or forms, and a content
  * security policy that names exactly the images this sanitizer let through, as `frame.ts` writes.
@@ -84,8 +81,7 @@ export function sanitizeMail(
   const unseen = unseenImages((document) =>
     [...document.querySelectorAll('style')].map((style) => style.textContent ?? ''),
   );
-  // What every tracking pixel in the message would ask a server for, found before the walk, so no
-  // other copy of one loads either, wherever it comes and whatever names it.
+  // What each tracking pixel asks a server for, found before the walk, so nothing else loads it.
   const pixels = new Set<string>();
   // Whether an address tracks, counting it once if so.
   const tracks = (url: URL): boolean => {
@@ -138,9 +134,8 @@ export function sanitizeMail(
     asFramed.setAttribute('style', element.getAttribute('style') ?? '');
     return asFramed.style;
   };
-  // What a narrow frame fits to its width. A table carries the width in pixels it is set at, its
-  // style's or else its attribute's, since a width its style sets in any other unit is the one it
-  // keeps. It goes at the end of the table's style as text, so the mail's own is never rewritten.
+  // A table set in pixels, by its style or else its attribute, carries that width, written after
+  // its style as text so the mail's own is never rewritten.
   const fitTable = (table: Element) => {
     const width = pixelsOf(framedStyle(table).width || table.getAttribute('width'));
     const style = table.getAttribute('style');
@@ -188,7 +183,9 @@ export function sanitizeMail(
     if (data.tagName === 'img' && node instanceof HTMLElement) {
       const [address] = remoteAddresses(node);
       if (address && tracks(address)) {
-        if (statesSize(node)) copies.add(node);
+        const { width, height } = node.style;
+        const sized = node.hasAttribute('width') || node.hasAttribute('height') || width || height;
+        if (sized) copies.add(node);
         else node.remove();
       }
       return;
@@ -383,12 +380,6 @@ function contentIdOf(url: URL): string {
     // Keep it as written.
   }
   return id.replace(/^<|>$/g, '');
-}
-
-/** Whether an image says how large it is drawn, by its attributes or its own style. */
-function statesSize(image: HTMLElement): boolean {
-  const { width, height } = image.style;
-  return image.hasAttribute('width') || image.hasAttribute('height') || !!width || !!height;
 }
 
 /**

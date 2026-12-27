@@ -73,33 +73,24 @@ export const INK = 'data-tm-ink';
 export const HELD = 'data-tm-held';
 /** Carries the width in pixels a table is set at, which a narrow frame fits the table within. */
 export const WIDTH = '--tm-width';
-/**
- * Marks the sides, `left` and `right`, at which a cell's style sets an inset wider than a narrow
- * frame keeps.
- */
+/** Marks each side, `left` or `right`, where a cell's style sets an inset over `NARROW_INSET`. */
 export const INSET = 'data-tm-inset';
 /** The widest inset in pixels a cell keeps at either side in a narrow frame. */
 export const NARROW_INSET = 12;
 
 /**
- * An image URL as a content security policy source: its scheme, host and port, then its path. A web
- * URL's origin names the first three. A client's own scheme has no origin, so a handle such as the
- * iPhone app's `cid://mail/0` is named by its scheme and host, and one with no host by nothing.
+ * An image URL as a content security policy source: its scheme, host and path, so a web URL and a
+ * handle of a client's own scheme, such as the iPhone app's `cid://mail/0`, are named alike. One
+ * with no host a policy can name is named by nothing.
  */
 function cspSource(url: string): string {
-  if (!URL.canParse(url)) return '';
-  const parsed = new URL(url);
+  const parsed = URL.canParse(url) ? new URL(url) : null;
+  if (!parsed || !/^[\w-]+(\.[\w-]+)*(:\d+)?$/.test(parsed.host)) return '';
   const path = parsed.pathname.replace(/[;,\s']/g, (c) => `%${c.charCodeAt(0).toString(16)}`);
-  if (parsed.origin !== 'null') return `${parsed.origin}${path}`;
-  return /^[a-z\d-]+(\.[a-z\d-]+)*$/i.test(parsed.host)
-    ? `${parsed.protocol}//${parsed.host}${path}`
-    : '';
+  return `${parsed.protocol}//${parsed.host}${path}`;
 }
 
-/**
- * A table whose spacing draws something: its own border's rules, or the gaps between cells that
- * paint a background or a border of their own.
- */
+/** A table whose spacing draws: its border's rules, or gaps between cells painted on their own. */
 const SPACED =
   '[border]:not([border="0"]),:has(>*>tr>:is([bgcolor],[background],[style*=background i],[style*=border i]))';
 
@@ -113,13 +104,10 @@ function frameStyle(look: FrameLook): string {
 :where([${INK}]){color:${value(look.lightInk)}}`
       : `a{color:${value(look.link)}}`;
   // A frame narrower than the 600 pixels desktop mail is set at, as a phone's is, gives its text the
-  // width desktop mail spends around it, so the text wraps at full size rather than the whole
-  // message scaling down. Each table set wider fits within it, a table that sets no spacing of its
-  // own drops the browser's default, and a cell's inset wider than `NARROW_INSET` narrows to it. A
-  // table whose spacing draws something keeps it. The mail's own rules for any of these still win.
-  // The inset is a fixed length, since one that grew with the frame would grow as the reader
-  // widens the frame to measure mail wider still. A wider frame keeps everything as sent, since
-  // `min()` would also change how a table sets the width of a cell it lies in.
+  // width desktop tables spend around it, so it wraps at full size rather than the message scaling
+  // down. The mail's own rules still win. The inset is fixed, since one that grew with the frame
+  // would grow as the reader widens the frame to measure wider mail. A wider frame keeps tables as
+  // sent, since `min()` also changes how a table sets the width of a cell it lies in.
   const fit = `@media (max-width:599px){:where(table[style*="${WIDTH}:"]){width:min(100%,var(${WIDTH}))!important}
 :where(table:not([cellspacing],${SPACED})){border-spacing:0}
 :where(table:not([cellpadding],${SPACED})>*>tr>*){padding:0}

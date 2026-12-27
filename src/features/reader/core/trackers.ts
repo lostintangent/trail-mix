@@ -10,13 +10,10 @@
  *   message's own styles could show it, as a logo for dark mode or a picture for phones is shown.
  * A wide spacer, such as 600 by 1, is not small, and stays.
  *
- * A picture's sources may load in its image's place, so their addresses are its image's too.
- *
- * An address a tracker would load from loads nowhere else in its message either, as another image or
- * a CSS resource, whether it comes before the tracker or after. An address is what a server is
- * asked for, so a fragment makes no other. Another image from it is no tracker, so it keeps the
- * place it says it takes, empty, as a spacer the message also sizes at 1 by 1 still holds its other
- * cells open, and goes only if it says nothing of its size.
+ * A picture's sources may load in its image's place, so their addresses are its image's too. A
+ * tracker's address, whatever fragment names it, loads nowhere else in its message. Another image
+ * from it keeps the place it says it takes, empty, as a spacer sharing a pixel's address still holds
+ * its cells open, and goes if it says nothing of its size.
  */
 
 /** One service's open-tracking addresses: a host, a path, or both. */
