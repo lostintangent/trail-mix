@@ -22,10 +22,11 @@ import { until } from '../until.ts';
 const IPHONE_SAFARI =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.4 Mobile/15E148 Safari/604.1';
 
-/** The deployment's push key, in one line, which `pushKeyOf` reads as the PEM it would be. */
+/** The deployment's push key as a PEM on one line, as a `.dev.vars` line holds it. */
 const PUSH_KEY = generateKeyPairSync('ec', { namedCurve: 'P-256' })
-  .privateKey.export({ type: 'pkcs8', format: 'der' })
-  .toString('base64');
+  .privateKey.export({ type: 'pkcs8', format: 'pem' })
+  .toString()
+  .replaceAll('\n', '');
 
 /** The one device the stand-in PushManager subscribes, with keys a browser could have made. */
 const DEVICE = {

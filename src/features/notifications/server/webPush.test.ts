@@ -189,6 +189,13 @@ describe('the deployment’s push key', () => {
     expect(key.subject).toBe('mailto:operator@example.com');
   });
 
+  test('reads on one line, as a .dev.vars line holds it', async () => {
+    const pem = await pemOf();
+    expect(await pushKeyOf(pem.replaceAll('\n', ''), 'operator@example.com')).toEqual(
+      await pushKeyOf(pem, 'operator@example.com'),
+    );
+  });
+
   test('gives the public half browsers subscribe with', async () => {
     const pair = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
       'sign',
