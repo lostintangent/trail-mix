@@ -411,8 +411,8 @@ export function Workbench({
   const lapse = useLapse();
   const [owedRead, setOwedRead] = useState<ConversationId>();
   const markRead = (id: ConversationId) => {
-    if (lapse) setOwedRead(id);
-    if (lapse || reach !== 'online') return;
+    if (reach !== 'online') return;
+    if (lapse) return setOwedRead(id);
     const onRefused = (error: unknown) => {
       if (isLapsed(error)) setOwedRead(id);
     };
