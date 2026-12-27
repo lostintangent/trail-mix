@@ -71,11 +71,12 @@ export interface MailProvider {
   file(draft: MessageRef, messageId: string, waitForHost: boolean): Promise<'filed' | 'unfiled'>;
 
   /**
-   * A folder's messages whose headers or body contain `text`, searched by the server across the
-   * whole folder, not only the sync window. The newest to arrive, at most `SEARCH_LIMIT`, newest
-   * first. A hit is reported, never folded: the index learns of mail only through sync.
+   * A folder's messages, or only its flagged ones, whose headers or body contain `text`, searched by
+   * the server across the whole folder, not only the sync window. The newest to arrive, at most
+   * `SEARCH_LIMIT`, newest first. A hit is reported, never folded: the index learns of mail only
+   * through sync.
    */
-  search(folder: string, text: string): Promise<Envelope[]>;
+  search(folder: string, text: string, only?: { flagged?: boolean }): Promise<Envelope[]>;
 
   /**
    * Calls `onChange` when the server says a folder changed, until the returned function is called.

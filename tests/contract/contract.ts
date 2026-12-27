@@ -507,6 +507,19 @@ export function describeContract(
       );
     });
 
+    it('finds only flagged hits when asked, however many newer ones aren’t', async () => {
+      for (let i = 0; i <= SEARCH_LIMIT; i++) {
+        await world().deliver(
+          message({ id: `marked-${i}`, subject: `Marked ${i}`, minutesAgo: SEARCH_LIMIT - i }),
+        );
+      }
+      const oldest = await only('INBOX', 'Marked 0');
+      await provider.setFlags([refOf(oldest)], { flagged: true });
+      expect(await provider.search('INBOX', 'marked', { flagged: true })).toEqual([
+        { ...oldest, flags: { ...oldest.flags, flagged: true } },
+      ]);
+    });
+
     it('tells a watcher about new mail until it stops watching', async () => {
       let changes = 0;
       const stop = provider.watch('INBOX', () => changes++);

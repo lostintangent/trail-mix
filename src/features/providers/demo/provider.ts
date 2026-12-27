@@ -264,11 +264,12 @@ export function demoServer(
         return 'filed' as const;
       }),
 
-    search: (path, text) =>
+    search: (path, text, { flagged = false } = {}) =>
       Promise.try(() => {
         const needle = text.toLowerCase();
         const found = server.uidsIn(mailbox, path).filter((uid) => {
           const message = server.messageAt(mailbox, path, uid)!;
+          if (flagged && !message.flags.flagged) return false;
           const { subject, from, to, cc } = message.content();
           const people = [from, ...to, ...cc].map(({ name, email }) => `${name ?? ''} ${email}`);
           return [subject, ...people, message.text()].join('\n').toLowerCase().includes(needle);

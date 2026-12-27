@@ -568,9 +568,11 @@ export function imapProvider(account: ImapAccount, network: Network): MailProvid
       });
     },
 
-    async search(path: string, text: string) {
+    async search(path: string, text: string, { flagged = false } = {}) {
       return inFresh(path, async (connection, mailbox) => {
-        const found = await connection.search({ text }, { uid: true });
+        // imapflow reads `flagged: false` as UNFLAGGED, so an unflagged search leaves it out.
+        const query = flagged ? { text, flagged } : { text };
+        const found = await connection.search(query, { uid: true });
         const newest = (Array.isArray(found) ? found : [])
           .sort((a, b) => b - a)
           .slice(0, SEARCH_LIMIT);
