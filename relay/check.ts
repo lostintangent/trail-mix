@@ -9,7 +9,8 @@ import { deliver, type PushKey } from '../src/features/notifications/server/webP
  * deployment's signature on its own address and keeps what it is told. Once it holds Apple's key,
  * a push to a device token Apple never issued gets Apple's BadDeviceToken from each environment,
  * which Apple says only once it has taken the relay's provider token and topic. No device hears of
- * any of it. Until then, a push says plainly that the relay can't deliver yet.
+ * any of it. Until then, a push says plainly that the relay can't deliver yet. An environment that
+ * gives Apple's key or its ids, as the deploy's does, expects the relay to deliver.
  */
 
 const URL_SAFE = { alphabet: 'base64url', omitPadding: true } as const;
@@ -28,6 +29,12 @@ const { delivers } = await (
 ).json<{
   delivers: boolean;
 }>();
+expect(
+  delivers || !['APNS_KEY', 'APNS_KEY_ID', 'APNS_TEAM_ID'].some((name) => process.env[name]),
+  "The relay can't deliver with what it was given. APNS_KEY is the whole .p8 file Apple gave, " +
+    'APNS_KEY_ID its 10-character Key ID, APNS_TEAM_ID the Team ID of the developer account, ' +
+    "and APNS_TOPIC the app's bundle id.",
+);
 const deployment = await pushKey();
 
 const ended = registration();

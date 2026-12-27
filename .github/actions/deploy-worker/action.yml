@@ -1,0 +1,158 @@
+name: Deployed Worker
+description: >
+  Deploys a built Worker with `bun run deploy`, waits for its /health to report the commit, runs its
+  check, and rolls back to the version that served before if either fails. The step that uses it
+  gives the Cloudflare secrets in its env, with every variable and secret it names, and the
+  workflow gives WRANGLER and USER_AGENT.
+
+inputs:
+  config:
+    description: The built Worker's configuration.
+    default: dist/server/wrangler.json
+  domain:
+    description: The Custom Domain it answers at, rather than its workers.dev address.
+    default: ''
+  vars:
+    description: Names of environment variables, each passed on as the Worker's variable when set.
+    default: ''
+  secrets:
+    description: Names of environment variables, each passed on as the Worker's secret when set.
+    default: ''
+  minutes:
+    description: How long /health has to report the commit.
+    default: '2'
+  check:
+    description: A Bun script run with the Worker's address once /health reports the commit.
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Prepare the account
+      id: account
+      shell: bash
+      env:
+        CONFIG: ${{ inputs.config }}
+        DOMAIN: ${{ inputs.domain }}
+      run: |
+        worker=$(jq -er .name "$CONFIG")
+        api() {
+          curl -sS --max-time 30 -o "$RUNNER_TEMP/api.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/$1"
+        }
+        failed() {
+          echo "::error::$1: $(jq -c '.errors // .' "$RUNNER_TEMP/api.json" 2> /dev/null)"
+          exit 1
+        }
+
+        if [ -n "$DOMAIN" ]; then
+          address="https://$DOMAIN"
+        elif [ "$(api workers/subdomain)" = 200 ]; then
+          address="https://$worker.$(jq -er .result.subdomain "$RUNNER_TEMP/api.json").workers.dev"
+        else
+          failed "Couldn't read the workers.dev subdomain, which Workers & Pages asks for the first time it opens"
+        fi
+
+        # The version serving now, which a failed deploy rolls back to, and its commit, to see the
+        # rollback bring it back. None before the first deploy.
+        case "$(api "workers/scripts/$worker/deployments")" in
+          200)
+            # The API lists the deployment serving now first.
+            previous=$(jq -r '.result.deployments[0] | (.versions // []) | max_by(.percentage)
+              | .version_id // empty' "$RUNNER_TEMP/api.json")
+            ;;
+          404) previous= ;;
+          *) failed "Couldn't read what $worker serves now" ;;
+        esac
+        before=$(curl -sS --max-time 10 -A "$USER_AGENT" "$address/health" 2> /dev/null | jq -r '.version // empty' 2> /dev/null || true)
+        [[ "$before" =~ ^[0-9a-f]{40}$ ]] || before=
+
+        {
+          echo "worker=$worker"
+          echo "address=$address"
+          echo "previous=$previous"
+          echo "before=$before"
+        } >> "$GITHUB_OUTPUT"
+        echo "$worker is at $address, now serving version ${previous:-none} (commit ${before:-unknown})."
+
+    # Variables a deploy doesn't name stay as they were, where the Worker keeps them.
+    - name: Deploy
+      shell: bash
+      env:
+        CONFIG: ${{ inputs.config }}
+        DOMAIN: ${{ inputs.domain }}
+        VARS: ${{ inputs.vars }}
+        SECRETS: ${{ inputs.secrets }}
+      run: |
+        args=(--config "$CONFIG" --message "Commit $GITHUB_SHA")
+        [ -z "$DOMAIN" ] || args+=(--domain "$DOMAIN")
+        for name in $VARS; do
+          value=$(printenv "$name" || true)
+          [ -z "$value" ] || args+=(--var "$name:$value")
+        done
+        for name in $SECRETS; do
+          args+=(--secret "$name")
+        done
+        node src/shared/build/deploy.ts "${args[@]}"
+
+    - name: Check /health reports the commit
+      id: health
+      shell: bash
+      env:
+        ADDRESS: ${{ steps.account.outputs.address }}
+        MINUTES: ${{ inputs.minutes }}
+      run: |
+        for _ in $(seq $((MINUTES * 12))); do
+          code=$(curl -sS --max-time 10 -A "$USER_AGENT" -o "$RUNNER_TEMP/health.json" -w '%{http_code}' "$ADDRESS/health" || true)
+          case "$code" in
+            200) reported=$(jq -r '.version // "no version"' "$RUNNER_TEMP/health.json" 2> /dev/null || echo "no JSON") ;;
+            302) reported="a sign-in, so Access has to let /health through" ;;
+            *) reported="HTTP ${code:-no answer}" ;;
+          esac
+          if [ "$reported" = "$GITHUB_SHA" ]; then
+            echo "$ADDRESS/health reports $GITHUB_SHA."
+            exit 0
+          fi
+          sleep 5
+        done
+        echo "::error::$ADDRESS/health didn't report $GITHUB_SHA within $MINUTES minutes. Its last answer was $reported."
+        exit 1
+
+    - name: Check the Worker
+      id: check
+      if: inputs.check != ''
+      shell: bash
+      env:
+        ADDRESS: ${{ steps.account.outputs.address }}
+        CHECK: ${{ inputs.check }}
+      run: bun "$CHECK" "$ADDRESS"
+
+    - name: Roll back
+      if: failure() && (steps.health.outcome == 'failure' || steps.check.outcome == 'failure')
+      shell: bash
+      env:
+        WORKER: ${{ steps.account.outputs.worker }}
+        ADDRESS: ${{ steps.account.outputs.address }}
+        PREVIOUS: ${{ steps.account.outputs.previous }}
+        BEFORE: ${{ steps.account.outputs.before }}
+      run: |
+        if [ -z "$PREVIOUS" ]; then
+          echo "::error::This was $WORKER's first deploy, so there is no version to roll back to."
+          exit 1
+        fi
+        $WRANGLER rollback "$PREVIOUS" --name "$WORKER" --message "$GITHUB_SHA failed its checks" --yes
+        if [ -z "$BEFORE" ]; then
+          echo "::error::Rolled $WORKER back to version $PREVIOUS. /health wasn't readable before the deploy, so it can't be compared."
+          exit 1
+        fi
+        for _ in $(seq 24); do
+          reported=$(curl -sS --max-time 10 -A "$USER_AGENT" "$ADDRESS/health" 2> /dev/null | jq -r '.version // empty' 2> /dev/null || true)
+          if [ "$reported" = "$BEFORE" ]; then
+            echo "::error::Rolled $WORKER back to version $PREVIOUS: $ADDRESS/health reports $BEFORE again."
+            exit 1
+          fi
+          sleep 5
+        done
+        echo "::error::Rolled $WORKER back to version $PREVIOUS, but /health still reports ${reported:-nothing}, not $BEFORE."
+        exit 1
