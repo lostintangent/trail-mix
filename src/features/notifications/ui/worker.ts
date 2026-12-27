@@ -1,4 +1,4 @@
-import { afterAct, clickOf, shownOf } from '../core/shown.ts';
+import { clickOf, shownOf } from '../core/shown.ts';
 
 /**
  * The service worker's part in notifications: it shows each push, and acts on a tap or a button.
@@ -58,10 +58,10 @@ export function showPush(worker: Worker, event: Pushed) {
  */
 export function clickNotification(worker: Worker, event: Clicked) {
   event.notification.close();
-  const { asks, navigate } = clickOf(event.action, event.notification.data);
+  const { call, navigate } = clickOf(event.action, event.notification.data);
   event.waitUntil(
     (async () => {
-      if (asks && (await acted(asks)) === 'done') return;
+      if (call && (await isTaken(call))) return;
       const url = new URL(navigate, worker.location.origin).href;
       const [open] = await worker.clients.matchAll({ type: 'window', includeUncontrolled: true });
       if (!open) return worker.clients.openWindow(url);
@@ -71,18 +71,21 @@ export function clickNotification(worker: Worker, event: Clicked) {
   );
 }
 
-async function acted({ name, args }: { name: string; args: unknown[] }): Promise<'done' | 'open'> {
+/**
+ * Whether the Mailroom took a button's call. A lapsed sign-in comes back as Access's 401, or as its
+ * redirect, which isn't followed, and neither is ok, so the conversation opens instead, where the
+ * member can act and sign in again.
+ */
+async function isTaken({ name, args }: { name: string; args: unknown[] }): Promise<boolean> {
   try {
     const answer = await fetch(`/api/${name}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(args),
-      credentials: 'same-origin',
-      // Access may answer a lapsed sign-in with a redirect, which mustn't be followed here.
       redirect: 'manual',
     });
-    return afterAct(answer);
+    return answer.ok;
   } catch {
-    return afterAct('unreachable');
+    return false;
   }
 }

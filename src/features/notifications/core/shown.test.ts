@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { MessageRef } from '../../mail/core/index.ts';
 import { pushOf } from './push.ts';
-import { afterAct, clickOf, shownOf } from './shown.ts';
+import { clickOf, shownOf } from './shown.ts';
 
 const MESSAGE: MessageRef = { account: 'personal', path: 'INBOX', uidValidity: 7, uid: 1 };
 const ABOUT_ONE = pushOf({
@@ -53,10 +53,10 @@ describe('a tap or a button', () => {
 
   test('archives or marks read the message a button names, and leads to it if that fails', () => {
     expect(clickOf('archive', data)).toEqual({
-      asks: { name: 'move', args: [[MESSAGE], 'archive'] },
+      call: { name: 'move', args: [[MESSAGE], 'archive'] },
       navigate: '/?open=personal:mail:1',
     });
-    expect(clickOf('read', data).asks).toEqual({
+    expect(clickOf('read', data).call).toEqual({
       name: 'setFlags',
       args: [[MESSAGE], { seen: true }],
     });
@@ -78,11 +78,4 @@ describe('a tap or a button', () => {
     }
     expect(clickOf('archive', { navigate: '/', message: { uid: 'x' } })).toEqual({ navigate: '/' });
   });
-});
-
-test('a button’s ask went through only if the Mailroom took it, so a lapsed sign-in opens the app', () => {
-  expect(afterAct({ type: 'basic', ok: true })).toBe('done');
-  expect(afterAct({ type: 'opaqueredirect', ok: false })).toBe('open');
-  expect(afterAct({ type: 'basic', ok: false })).toBe('open');
-  expect(afterAct('unreachable')).toBe('open');
 });
