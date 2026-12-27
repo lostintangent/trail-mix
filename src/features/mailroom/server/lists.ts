@@ -207,13 +207,13 @@ export function listsIn(sql: Sql) {
     ): Page<ConversationSummary> {
       const match = matchOf(text);
       if (!match) return { items: [], at: startOf(asked, size, () => undefined), total: 0 };
-      const scope = scopeOf(within);
+      const scope = scopeOf(within, within !== undefined && holdsMost(within));
       // Rowids order matches only by second, so each conversation keeps every match in the second
       // of its newest, and the read goes on to the end of the second that brings the `most`th.
       const matches = new Map<string, number[]>();
       let last: number | undefined;
       for (const { rowid, conversation } of sql.each<{ rowid: number; conversation: string }>(
-        `SELECT m.rowid, m.conversation FROM search JOIN messages m ON m.rowid = search.rowid
+        `SELECT m.rowid, m.conversation FROM search CROSS JOIN messages m ON m.rowid = search.rowid
          WHERE search MATCH ? ${scope.sql} ORDER BY search.rowid DESC`,
         match,
         ...scope.params,
@@ -240,6 +240,30 @@ export function listsIn(sql: Sql) {
       return { items, at, total: listed.length };
     },
   };
+
+  /**
+   * Whether a list holds at least half the mail, as its folders count it on the server. Flagged
+   * counts as holding little, since few conversations are flagged.
+   */
+  function holdsMost(within: SearchedList): boolean {
+    if (within.in === 'flagged') return false;
+    let held = 0;
+    let all = 0;
+    for (const { account, path, role, total } of sql.each<{
+      account: string;
+      path: string;
+      role: string | null;
+      total: number;
+    }>(`SELECT account, path, role, json_extract(folder, '$.total') AS total FROM folders`)) {
+      all += total;
+      const listed =
+        within.in === 'inbox'
+          ? role === 'inbox'
+          : account === within.folder.account && path === within.folder.path;
+      if (listed) held += total;
+    }
+    return held * 2 >= all;
+  }
 
   /**
    * Each conversation by its newest match, newest first, and by id, highest first, where dates
@@ -270,26 +294,36 @@ export function listsIn(sql: Sql) {
 }
 
 /**
- * Which matches a search scoped to a list may list, as a condition on the full-text table's rowid,
- * which is its message's. Each list's messages are gathered once, so a list that holds few of the
- * matches costs a pass over them, not a read of each one's message. The unary plus keeps that set
- * from the full-text table, which would otherwise look its rowids up one at a time.
+ * Which matches a search scoped to a list may list, as a condition on each match `m`, read newest
+ * first. A list that holds `most` of the mail checks each match's message, since few are passed
+ * over before the list's newest fill the search. Any other gathers its messages once, as a set of
+ * the full-text table's rowids, which are theirs, so passing over the many matches outside it costs
+ * a pass over them, not a read of each one's message. Either way a search reads at most about half
+ * the index beyond what it lists. The unary plus keeps that set from the full-text table, which
+ * would otherwise look its rowids up one at a time.
  */
-function scopeOf(within: SearchedList | undefined): { sql: string; params: SqlValue[] } {
+function scopeOf(
+  within: SearchedList | undefined,
+  most: boolean,
+): { sql: string; params: SqlValue[] } {
   switch (within?.in) {
     case undefined:
       return { sql: '', params: [] };
     case 'folder':
       return {
-        sql: `AND +search.rowid IN (SELECT rowid FROM messages WHERE account = ? AND path = ?)`,
+        sql: most
+          ? `AND m.account = ? AND m.path = ?`
+          : `AND +search.rowid IN (SELECT rowid FROM messages WHERE account = ? AND path = ?)`,
         params: [within.folder.account, within.folder.path],
       };
     case 'inbox':
       return {
-        sql: `AND +search.rowid IN (
-          SELECT held.rowid FROM folders f JOIN messages held USING (account, path)
-          WHERE f.role = 'inbox'
-        )`,
+        sql: most
+          ? `AND (m.account, m.path) IN (SELECT account, path FROM folders WHERE role = 'inbox')`
+          : `AND +search.rowid IN (
+              SELECT held.rowid FROM folders f JOIN messages held USING (account, path)
+              WHERE f.role = 'inbox'
+            )`,
         params: [],
       };
     case 'flagged':

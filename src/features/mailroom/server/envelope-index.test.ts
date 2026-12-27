@@ -33,19 +33,31 @@ const FOLDERS: { account: string; path: string; role?: FolderRole }[] = [
 
 function fresh(own: readonly string[] = [], sql: Sql = testSql()): EnvelopeIndex {
   const store = envelopeIndex(sql, () => own);
-  for (const account of ['personal', 'work']) {
-    store.listFolders(
-      account,
-      FOLDERS.filter((f) => f.account === account).map((f) => ({
-        ...f,
-        name: f.path,
-        unread: 0,
-        total: 0,
-      })),
-    );
-  }
+  for (const account of ['personal', 'work']) listCounting(store, account, 0);
   return store;
 }
+
+/** Lists an account's folders again, with its Archive holding `archived` messages on the server. */
+function listCounting(store: EnvelopeIndex, account: string, archived: number) {
+  store.listFolders(
+    account,
+    FOLDERS.filter((f) => f.account === account).map((f) => ({
+      ...f,
+      name: f.path,
+      unread: 0,
+      total: f.path === 'Archive' ? archived : 0,
+    })),
+  );
+}
+
+/**
+ * The mail a list holds, by its folders' counts, which picks how a search within it passes over the
+ * matches outside it, and the Archive that makes every other list hold little of it.
+ */
+const SHARES = [
+  ['most of the mail', 0],
+  ['little of the mail', 1_000_000],
+] as const;
 
 const FLAGS = { seen: false, flagged: false, draft: false };
 
@@ -1112,40 +1124,45 @@ describe('search', () => {
     expect(store.search({ text: 'kiwi' }, 0, 2, 10).total).toBe(5);
   });
 
-  test('within a list, matches only its messages, and shows each conversation by its newest there', () => {
-    const store = fresh();
-    const lunch = envelope('Lunch', { path: 'Sent', date: day(1) });
-    store.fold(
-      arrive(
-        lunch,
-        envelope('Re: Lunch', { references: [lunch.messageId], date: day(2) }),
-        envelope('Lunch at work', { account: 'work', date: day(3) }),
-        envelope('Lunch receipts', { path: 'Projects', date: day(4) }),
-      ),
-    );
-    const within = (list: SearchedList) =>
-      store
-        .search({ text: 'lunch', within: list })
-        .items.map(({ subject, date, count }) => [subject, date, count]);
+  test.each(SHARES)(
+    'within a list of %s, matches only its messages, by its newest',
+    (_, archived) => {
+      const store = fresh();
+      listCounting(store, 'personal', archived);
+      const lunch = envelope('Lunch', { date: day(1) });
+      store.fold(
+        arrive(
+          lunch,
+          envelope('Re: Lunch', { path: 'Sent', references: [lunch.messageId], date: day(2) }),
+          envelope('Lunch at work', { account: 'work', date: day(3) }),
+          envelope('Lunch receipts', { path: 'Projects', date: day(4) }),
+        ),
+      );
+      const within = (list: SearchedList) =>
+        store
+          .search({ text: 'lunch', within: list })
+          .items.map(({ subject, date, count }) => [subject, date, count]);
 
-    // One conversation, shown by its message in Sent within Sent, and by its reply within Inbox.
-    expect(within({ in: 'folder', folder: { account: 'personal', path: 'Sent' } })).toEqual([
-      ['Lunch', day(1), 2],
-    ]);
-    expect(within({ in: 'folder', folder: { account: 'personal', path: 'INBOX' } })).toEqual([
-      ['Re: Lunch', day(2), 2],
-    ]);
-    expect(within({ in: 'inbox' })).toEqual([
-      ['Lunch at work', day(3), 1],
-      ['Re: Lunch', day(2), 2],
-    ]);
-    // A folder is its account's, and one the account doesn't have holds nothing.
-    expect(within({ in: 'folder', folder: { account: 'work', path: 'INBOX' } })).toEqual([
-      ['Lunch at work', day(3), 1],
-    ]);
-    expect(within({ in: 'folder', folder: { account: 'work', path: 'Sent' } })).toEqual([]);
-    expect(found(store, 'lunch')).toEqual(['Lunch receipts', 'Lunch at work', 'Re: Lunch']);
-  });
+      // One conversation, shown by the member's reply within Sent, and by what it answers within
+      // Inbox.
+      expect(within({ in: 'folder', folder: { account: 'personal', path: 'Sent' } })).toEqual([
+        ['Re: Lunch', day(2), 2],
+      ]);
+      expect(within({ in: 'folder', folder: { account: 'personal', path: 'INBOX' } })).toEqual([
+        ['Lunch', day(1), 2],
+      ]);
+      expect(within({ in: 'inbox' })).toEqual([
+        ['Lunch at work', day(3), 1],
+        ['Lunch', day(1), 2],
+      ]);
+      // A folder is its account's, and one the account doesn't have holds nothing.
+      expect(within({ in: 'folder', folder: { account: 'work', path: 'INBOX' } })).toEqual([
+        ['Lunch at work', day(3), 1],
+      ]);
+      expect(within({ in: 'folder', folder: { account: 'work', path: 'Sent' } })).toEqual([]);
+      expect(found(store, 'lunch')).toEqual(['Lunch receipts', 'Lunch at work', 'Re: Lunch']);
+    },
+  );
 
   test('within Flagged, matches only the messages flagged, not the rest of their conversations', () => {
     const store = fresh();
@@ -1167,21 +1184,25 @@ describe('search', () => {
     expect(flagged()).toEqual([]);
   });
 
-  test('within a list, lists its matches however many newer ones lie outside it', () => {
-    const store = fresh();
-    store.fold(
-      arrive(
-        ...[10, 9, 8, 7, 6].map((n) => envelope(`Kiwi ${n}`, { date: day(n) })),
-        envelope('Kiwi jam', { path: 'Projects', date: day(2) }),
-        envelope('Kiwi tart', { path: 'Projects', date: day(1) }),
-      ),
-    );
-    const projects = { in: 'folder', folder: { account: 'personal', path: 'Projects' } } as const;
-    const page = store.search({ text: 'kiwi', within: projects }, 0, 50, 3);
-    expect(page.items.map(({ subject }) => subject)).toEqual(['Kiwi jam', 'Kiwi tart']);
-    expect(page.total).toBe(2);
-    expect(store.search({ text: 'kiwi' }, 0, 50, 3).total).toBe(3);
-  });
+  test.each(SHARES)(
+    'within a list of %s, lists its matches past newer ones outside it',
+    (_, archived) => {
+      const store = fresh();
+      listCounting(store, 'personal', archived);
+      store.fold(
+        arrive(
+          ...[10, 9, 8, 7, 6].map((n) => envelope(`Kiwi ${n}`, { date: day(n) })),
+          envelope('Kiwi jam', { path: 'Projects', date: day(2) }),
+          envelope('Kiwi tart', { path: 'Projects', date: day(1) }),
+        ),
+      );
+      const projects = { in: 'folder', folder: { account: 'personal', path: 'Projects' } } as const;
+      const page = store.search({ text: 'kiwi', within: projects }, 0, 50, 3);
+      expect(page.items.map(({ subject }) => subject)).toEqual(['Kiwi jam', 'Kiwi tart']);
+      expect(page.total).toBe(2);
+      expect(store.search({ text: 'kiwi' }, 0, 50, 3).total).toBe(3);
+    },
+  );
 
   test('matches in the same second list by date, then by conversation, the highest first', () => {
     const store = fresh();
