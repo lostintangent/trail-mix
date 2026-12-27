@@ -47,7 +47,7 @@ import { useHeldWhile } from '../shared/useHeldWhile.ts';
 import { Workbench, type SettingsAt } from '../features/workbench/index.ts';
 import { preloadable } from '../shared/preloadable.ts';
 import { useHasMail } from './hasMail.ts';
-import { preloadLapseToast, signInCommands, useLapseToast } from './lapse.ts';
+import { loadLapseToast, signInCommands, useLapseToast } from './lapse.ts';
 import { AppTheme } from './theme/AppTheme.tsx';
 import { tm } from './theme/tokens.stylex.ts';
 import { trailMixTheme } from './theme/built/trail-mix.js';
@@ -101,7 +101,7 @@ function App() {
   const hasMail = useHasMail(accounts.data);
   useEffect(() => whenIdle(preloadUnreachable), []);
   useEffect(() => whenIdle(preloadSettings), []);
-  useEffect(() => whenIdle(preloadLapseToast), []);
+  useEffect(() => whenIdle(loadLapseToast), []);
   const settings = useCallback(
     (at: SettingsAt | undefined) => (
       <Suspense>

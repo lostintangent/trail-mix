@@ -5,11 +5,9 @@ import type { Unanswered } from './rpc.ts';
 
 /**
  * Whether the member's sign-in to Trail Mix has lapsed: a call to the Mailroom met Cloudflare
- * Access in the Worker's place, and no call has been answered since. Only an answer ends it, so a
- * window that signed in to some other cookie jar leaves it standing. Sign in opens a window of its
- * own, so nothing on the page is lost to a reload. Once Access has signed the member in there, the
- * window says so to every Trail Mix on the device, which is only a nudge: what waits for an answer
- * asks again at once, and so it does when the lapse ends.
+ * Access in the Worker's place, and no call has been answered since. Only an answer ends it. The
+ * window that signs in again says so to every Trail Mix on the device, which is only a nudge: what
+ * waits for an answer asks again at once, as it does when the lapse ends.
  */
 let lapse: { isWindowBlocked: boolean } | undefined;
 const changes = listeners();

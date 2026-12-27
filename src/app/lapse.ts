@@ -1,20 +1,12 @@
 import { useEffect } from 'react';
 import type { Command } from '../features/commands/index.ts';
 import { signInAgain, useLapse } from '../features/mailroom/client/index.ts';
-import type { showLapseToast } from './LapseToast.tsx';
 
 /**
  * The toast, which the first screen goes without. It loads once that screen is idle, so it's in
  * hand when the sign-in lapses, since a lapsed sign-in lets no more of the app's code load.
  */
-let showToast: typeof showLapseToast | undefined;
-export async function preloadLapseToast() {
-  showToast ??= await import('./LapseToast.tsx').then(
-    (loaded) => loaded.showLapseToast,
-    () => undefined,
-  );
-  return showToast;
-}
+export const loadLapseToast = () => import('./LapseToast.tsx');
 
 /**
  * Signing in to Trail Mix again, offered while the sign-in has lapsed. It opens the window that
@@ -41,17 +33,10 @@ export function useLapseToast() {
   const isLapsed = useLapse() !== undefined;
   useEffect(() => {
     if (!isLapsed) return;
-    let isOver = false;
-    let dismiss: (() => void) | undefined;
-    void preloadLapseToast().then(async (show) => {
-      if (!show || isOver) return;
-      const hide = await show();
-      if (isOver) hide();
-      else dismiss = hide;
-    });
-    return () => {
-      isOver = true;
-      dismiss?.();
-    };
+    const shown = loadLapseToast().then(
+      ({ showLapseToast }) => showLapseToast(),
+      () => undefined,
+    );
+    return () => void shown.then((dismiss) => dismiss?.());
   }, [isLapsed]);
 }
