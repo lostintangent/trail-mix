@@ -75,6 +75,21 @@ test('the Mailroom’s refusal fails the call with its reason, as a refusal', as
   ]);
 });
 
+test('the Worker’s refusal of a call it couldn’t read, from another origin or with no sign-in, is a refusal', async () => {
+  const refusals = [
+    new Response('That isn’t a wait.', { status: 400 }),
+    new Response('Forbidden', { status: 403, headers: { 'WWW-Authenticate': 'Bearer' } }),
+    // Its own 401, which says Access isn't in front of it, asks for no bearer token.
+    new Response('Sign in through Cloudflare Access.', { status: 401 }),
+  ];
+  const answers = [...refusals];
+  worker(() => answers.shift()!);
+  for (const { status } of refusals) {
+    const error = await failed(mailroom.accounts());
+    expect([error.status, error.isRefused, error.isLapsed]).toEqual([status, true, undefined]);
+  }
+});
+
 test('Access’s answer to a lapsed sign-in fails the call as a lapse, never as its answer or a refusal', async () => {
   worker(
     () =>
@@ -113,5 +128,33 @@ test('a failure of Cloudflare’s fails the call with no refusal, since it may h
     'Durable Object is overloaded.',
     503,
     false,
+  ]);
+});
+
+test('nothing else that leaves open whether the call ran, or asks to be asked later, is a refusal', async () => {
+  const answers = [
+    // A platform's error page.
+    new Response('<html>Bad gateway</html>', { status: 502 }),
+    // The demo's limit on changes.
+    new Response('Too many changes for now.', { status: 429 }),
+    // An answer whose body never came whole.
+    new Response('{"items":', { status: 200 }),
+  ];
+  worker(() => {
+    const answer = answers.shift();
+    // Then no answer comes at all.
+    if (!answer) throw new TypeError('Load failed');
+    return answer;
+  });
+  const marks = [];
+  for (let call = 0; call < 4; call++) {
+    const { status, isRefused } = await failed(mailroom.accounts());
+    marks.push([status, isRefused]);
+  }
+  expect(marks).toEqual([
+    [502, false],
+    [429, false],
+    [undefined, false],
+    [undefined, undefined],
   ]);
 });

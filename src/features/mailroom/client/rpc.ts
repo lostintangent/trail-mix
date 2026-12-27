@@ -1,4 +1,3 @@
-import { isRefusal, saysLapsed } from './failed.ts';
 import { noteAnswer } from './lapse.ts';
 import { COMMANDS, QUERIES, sendable, type Commands, type Queries } from './contract.ts';
 
@@ -14,13 +13,20 @@ export const mailroom = Object.fromEntries(
 ) as unknown as Queries & Commands;
 
 /**
- * A call that failed, with the status of the Worker's answer if one came, whether that answer
- * refused it, so that asking again would only be refused again, and whether it said the member's
- * sign-in has lapsed, which asking again changes once they sign in again.
+ * A call that failed, marked with what came back for it, if anything did. `status` is the Worker's
+ * answer's. `isLapsed` says Access answered that the member's sign-in has lapsed, with a 401 that
+ * asks for a bearer token where Managed OAuth is on, or otherwise with a redirect to its sign-in
+ * page, which has no status. Asking again changes that once they sign in again. `isRefused` says
+ * `/api` refused the call in plain text, so asking again would only be refused again: the
+ * Mailroom with 409, or the Worker with 400 for a call it couldn't read, 403 for one from another
+ * origin or 401 for no sign-in at all. Nothing else says whether the call ran: no answer, one whose
+ * body never came whole, a platform's error page, or the Worker's 503, which it answers when
+ * Cloudflare failed the call in a way that may pass. A 429 asks to be asked again later, as the
+ * demo's limit on changes does.
  */
 export type Unanswered = Error & { status?: number; isRefused?: boolean; isLapsed?: true };
 
-/** Asks a call, noting on the error a failed one brings what answer came back for it. */
+/** Asks a call, marking the error a failed one brings with what answer came back for it. */
 async function asked(name: string, args: readonly unknown[]): Promise<unknown> {
   const body = sendable(args);
   let response: Response | undefined;
@@ -40,12 +46,21 @@ async function asked(name: string, args: readonly unknown[]): Promise<unknown> {
     throw new Error(await response.text());
   } catch (error) {
     if (error instanceof Error && response) {
-      // A redirect the browser didn't follow is opaque, and has no status.
-      if (!response.ok && response.type !== 'opaqueredirect') {
-        Object.assign(error, { status: response.status });
-      }
-      if (saysLapsed(response)) Object.assign(error, { isLapsed: true });
-      Object.assign(error, { isRefused: isRefusal(response, error) });
+      const isRedirect = response.type === 'opaqueredirect';
+      const isLapsed =
+        isRedirect ||
+        (response.status === 401 &&
+          /^Bearer\b/i.test(response.headers.get('WWW-Authenticate') ?? ''));
+      Object.assign(error, {
+        ...(!response.ok && !isRedirect && { status: response.status }),
+        ...(isLapsed && { isLapsed }),
+        // Reading a body that never came whole throws a TypeError or a SyntaxError instead.
+        isRefused:
+          !isLapsed &&
+          response.status < 500 &&
+          response.status !== 429 &&
+          Object.getPrototypeOf(error) === Error.prototype,
+      });
     }
     noteAnswer(error);
     throw error;
