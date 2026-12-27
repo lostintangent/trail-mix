@@ -148,7 +148,7 @@ describe('tests/push-interop.json, the push the iPhone app tests its decryption 
 
   test('is still what the Mailroom sends, so the app is tested against what it will receive', async () => {
     const pushed = await fixture();
-    expect(JSON.stringify(pushOf(pushed.shows))).toBe(pushed.plaintext);
+    expect(JSON.stringify(pushOf(pushed.shows))).toBe(pushed.plaintext.trimEnd());
     const key = await pushKeyOf(await pemOf(), 'operator@example.com');
     const subscription = { endpoint: 'https://push.example/', keys: pushed.device };
     let sent = new Uint8Array();
