@@ -238,13 +238,20 @@ export function headerIn(headers: readonly [string, string][], name: string): st
 /**
  * What a list shows: one folder, a unified view across every account, or a search. A folder or the
  * unified Inbox may show only its unread conversations, those with unread mail in it, as its count
- * of unread mail counts them.
+ * of unread mail counts them. A search may be scoped `within` one list.
  */
 export type View =
   | { in: 'folder'; folder: FolderRef; unread?: true }
   | { in: 'inbox'; unread?: true }
   | { in: 'flagged' | 'drafts' | 'outbox' }
-  | { in: 'search'; text: string; fullText?: true };
+  | { in: 'search'; text: string; fullText?: true; within?: SearchedList };
+
+/**
+ * The list a search is scoped to, whose messages alone it matches: one folder's, those in any
+ * account's Inbox, or the flagged ones.
+ */
+export type SearchedList =
+  { in: 'folder'; folder: FolderRef } | { in: 'inbox' } | { in: 'flagged' };
 
 /**
  * Where a member is, as the address names it: the view open, the bundle open in an Inbox view, and

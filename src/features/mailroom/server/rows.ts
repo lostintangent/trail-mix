@@ -14,6 +14,13 @@ import type { Sql, SqlValue } from './schema.ts';
  * search text as an FTS5 query.
  */
 
+/**
+ * A message's rowid is the second its date names times this, plus a count of those before it in
+ * that second, so rowids order by date and the full-text table, which shares them, reads its
+ * matches newest first.
+ */
+export const SECOND = 2 ** 20;
+
 /** A message's row: its envelope, and its conversation. */
 export type Row = { message: string; conversation: string };
 export const COLUMNS = 'message, conversation';

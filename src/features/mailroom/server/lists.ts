@@ -4,6 +4,7 @@ import type {
   ConversationId,
   ConversationSummary,
   Message,
+  SearchedList,
   View,
 } from '../../mail/core/index.ts';
 import {
@@ -13,7 +14,7 @@ import {
   type Page,
   type PageAt,
 } from '../client/contract.ts';
-import { COLUMNS, itemIn, matchOf, messageIn, summaryIn, type Row } from './rows.ts';
+import { COLUMNS, itemIn, matchOf, messageIn, SECOND, summaryIn, type Row } from './rows.ts';
 import type { Sql, SqlValue } from './schema.ts';
 
 /**
@@ -191,31 +192,34 @@ export function listsIn(sql: Sql) {
 
     /**
      * One page of the conversations with a message whose senders, recipients, subject or preview
-     * hold every word of `text`, each word as typed so far, across every account: `size` of them
-     * from position `at`, or around the conversation it names, and how many are listed. They come
-     * newest first by the newest message that matches, and each row shows that message. A search
-     * lists at most its newest `most`, so it reads matches newest first and stops there, and a
-     * first letter costs no more than a word.
+     * hold every word of `text`, each word as typed so far: across every account, or only among
+     * the messages the list it is `within` holds. `size` of them from position `at`, or around the
+     * conversation it names, and how many are listed. Each row shows its newest match, and they
+     * come newest first by its date, and by id where dates tie. A search lists at most its newest
+     * `most`, so it reads matches newest first and stops there, and a first letter costs no more
+     * than a word.
      */
     search(
-      text: string,
+      { text, within }: { text: string; within?: SearchedList },
       asked: PageAt = 0,
       size = PAGE_SIZE,
       most = MATCHES_LISTED,
     ): Page<ConversationSummary> {
       const match = matchOf(text);
       if (!match) return { items: [], at: startOf(asked, size, () => undefined), total: 0 };
+      const scope = scopeOf(within);
       const newest = new Map<string, number>();
       for (const { rowid, conversation } of sql.each<{ rowid: number; conversation: string }>(
         `SELECT m.rowid, m.conversation FROM search JOIN messages m ON m.rowid = search.rowid
-         WHERE search MATCH ? ORDER BY search.rowid DESC`,
+         WHERE search MATCH ? ${scope.sql} ORDER BY search.rowid DESC`,
         match,
+        ...scope.params,
       )) {
         if (newest.has(conversation)) continue;
         newest.set(conversation, rowid);
         if (newest.size === most) break;
       }
-      const listed = [...newest];
+      const listed = byDate(newest);
       const at = startOf(asked, size, (id) =>
         listed.findIndex(([conversation]) => conversation === id),
       );
@@ -230,6 +234,75 @@ export function listsIn(sql: Sql) {
       return { items, at, total: newest.size };
     },
   };
+
+  /**
+   * Conversations by their newest match, newest first by its date, and by id, highest first, where
+   * dates tie. Rowids order by the second a date names, so only matches in the same second read
+   * their dates.
+   */
+  function byDate(newest: Map<string, number>): [string, number][] {
+    const seconds = new Map<number, number>();
+    for (const rowid of newest.values()) {
+      const second = Math.floor(rowid / SECOND);
+      seconds.set(second, (seconds.get(second) ?? 0) + 1);
+    }
+    const tied = [...newest.values()].filter(
+      (rowid) => seconds.get(Math.floor(rowid / SECOND))! > 1,
+    );
+    const dates = new Map(
+      tied.length === 0
+        ? []
+        : sql
+            .all<{ rowid: number; date: string }>(
+              `SELECT rowid, json_extract(message, '$.date') AS date FROM messages
+               WHERE rowid IN (SELECT value FROM json_each(?))`,
+              JSON.stringify(tied),
+            )
+            .map(({ rowid, date }) => [rowid, date]),
+    );
+    const dateOf = (rowid: number) => dates.get(rowid) ?? '';
+    return [...newest].sort(
+      ([a, aRowid], [b, bRowid]) =>
+        Math.floor(bRowid / SECOND) - Math.floor(aRowid / SECOND) ||
+        dateOf(bRowid).localeCompare(dateOf(aRowid)) ||
+        (a < b ? 1 : a > b ? -1 : 0),
+    );
+  }
+}
+
+/**
+ * Which matches a search scoped to a list may list, as a condition on the full-text table's rowid,
+ * which is its message's. Each list's messages are gathered once, so a list that holds few of the
+ * matches costs a pass over them, not a read of each one's message. The unary plus keeps that set
+ * from the full-text table, which would otherwise look its rowids up one at a time.
+ */
+function scopeOf(within: SearchedList | undefined): { sql: string; params: SqlValue[] } {
+  switch (within?.in) {
+    case undefined:
+      return { sql: '', params: [] };
+    case 'folder':
+      return {
+        sql: `AND +search.rowid IN (SELECT rowid FROM messages WHERE account = ? AND path = ?)`,
+        params: [within.folder.account, within.folder.path],
+      };
+    case 'inbox':
+      return {
+        sql: `AND +search.rowid IN (
+          SELECT held.rowid FROM folders f JOIN messages held USING (account, path)
+          WHERE f.role = 'inbox'
+        )`,
+        params: [],
+      };
+    case 'flagged':
+      // Only a flagged conversation holds a flagged message, and only the matches in one read theirs.
+      return {
+        sql: `AND +search.rowid IN (
+          SELECT held.rowid FROM conversations c JOIN messages held ON held.conversation = c.id
+          WHERE c.flagged = 1
+        ) AND json_extract(m.message, '$.flags.flagged')`,
+        params: [],
+      };
+  }
 }
 
 /** A search's row: its conversation, shown by the newest message in it that matched. */

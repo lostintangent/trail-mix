@@ -43,6 +43,23 @@ test('a view is one of the shapes a list shows, and a search carries its text', 
   expect(() => viewOf('inbox')).toThrow(TypeError);
 });
 
+test('a search is scoped to a list it can read, and refuses one it can’t rather than drop it', () => {
+  const lunch = { in: 'search', text: 'lunch' } as const;
+  const folder = { account: 'a', path: 'Sent' };
+  expect(viewOf({ ...lunch, within: { in: 'folder', folder, unread: true } })).toEqual({
+    ...lunch,
+    within: { in: 'folder', folder },
+  });
+  expect(viewOf({ ...lunch, within: { in: 'flagged' } })).toEqual({
+    ...lunch,
+    within: { in: 'flagged' },
+  });
+  expect(viewOf({ ...lunch, within: null })).toEqual(lunch);
+  for (const within of [{ in: 'drafts' }, { in: 'folder' }, { in: 'search' }, 'inbox', []]) {
+    expect(() => viewOf({ ...lunch, within })).toThrow(TypeError);
+  }
+});
+
 test('a list keeps open a conversation or a bundle it names, or nothing', () => {
   expect(keptOf(undefined)).toBeUndefined();
   expect(keptOf(null)).toBeUndefined();

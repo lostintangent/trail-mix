@@ -158,6 +158,7 @@ export class TestMailroom extends Mailroom {
 
   private readonly synced: Synced[] = [];
   private readonly fetched: MessageRef[] = [];
+  private readonly searched: Searched[] = [];
   private filing: (PromiseWithResolvers<void> & { saving: number }) | undefined;
 
   /** Holds each draft the server is asked to file until `letDraftsFile`, counting them. */
@@ -211,7 +212,8 @@ export class TestMailroom extends Mailroom {
 
   /**
    * Records what each folder's sync downloads, the messages it reports by path, each body fetched
-   * from the server and each folder watched, and holds drafts while a test asks.
+   * from the server, each folder searched there and each folder watched, and holds drafts while a
+   * test asks.
    */
   protected override reached(provider: MailProvider): MailProvider {
     return {
@@ -250,6 +252,10 @@ export class TestMailroom extends Mailroom {
         this.fetched.push(ref);
         return provider.body(ref);
       },
+      search: (path, text, only) => {
+        this.searched.push({ path, text, ...(only && { only }) });
+        return provider.search(path, text, only);
+      },
     };
   }
 
@@ -261,6 +267,11 @@ export class TestMailroom extends Mailroom {
   /** Each message whose body the Mailroom asked its server for since it started. */
   fetchLog(): MessageRef[] {
     return this.fetched;
+  }
+
+  /** Each folder the Mailroom asked its server to search since it started, and for what. */
+  searchLog(): Searched[] {
+    return this.searched;
   }
 
   private bucketDelay = 0;
@@ -367,6 +378,8 @@ export class TestMailroom extends Mailroom {
 }
 
 export type Synced = { path: string; messages: number };
+
+export type Searched = { path: string; text: string; only?: { flagged?: boolean } };
 
 export type SentPush = { url: string; headers: [string, string][]; body: string };
 

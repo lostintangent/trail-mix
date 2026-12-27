@@ -16,6 +16,7 @@ import type {
   MessageRef,
   Moved,
   Outgoing,
+  SearchedList,
   View,
 } from '../../mail/core/index.ts';
 import type { Subscription } from '../../notifications/core/index.ts';
@@ -33,11 +34,17 @@ export interface Queries {
   folders(): Promise<Folder[]>;
   /**
    * A stretch of a view's list from its position `at`, with 0 the newest, and how long the list is,
-   * so any stretch of it can be asked for. A search's list holds the conversations that match. A
-   * view of unread mail holds its unread rows, and the conversation or bundle `keep` names, which
-   * the member has open, whether or not it is read. Asked `around` a row, it is the page holding
-   * that row, at a multiple of `PAGE_SIZE`, so the row's position is the page's `at` plus its
-   * index. A list that doesn't hold the row gives its first.
+   * so any stretch of it can be asked for. A view of unread mail holds its unread rows, and the
+   * conversation or bundle `keep` names, which the member has open, whether or not it is read.
+   * Asked `around` a row, it is the page holding that row, at a multiple of `PAGE_SIZE`, so the
+   * row's position is the page's `at` plus its index. A list that doesn't hold the row gives its
+   * first.
+   *
+   * A search's list holds the conversations with a message that matches, each shown by its newest
+   * match, newest first by that message's date, and those of the same date by id, highest first.
+   * As it is typed, it lists at most `MATCHES_LISTED`, those whose matches the index holds newest.
+   * Scoped `within` a list, it matches only the messages that list holds, before it counts them,
+   * and each page names that list again. A deployment that can't scope a search names none.
    */
   conversations(view: View, at?: PageAt, keep?: ConversationId): Promise<Page>;
   /** A stretch of a bundle's conversations, as `conversations` gives a view's. */
@@ -182,9 +189,15 @@ export type Unsubscribed = { taken: true } | { taken: false; reason: string };
 
 /**
  * One page of a list, newest first: its rows, the position of its first, with 0 the newest, and how
- * many rows the whole list holds. A row is a conversation, or in an Inbox view, a bundle.
+ * many rows the whole list holds. A row is a conversation, or in an Inbox view, a bundle. A page of
+ * a search scoped to one list names that list as the search was asked it.
  */
-export type Page<Item extends ListItem = ListItem> = { items: Item[]; at: number; total: number };
+export type Page<Item extends ListItem = ListItem> = {
+  items: Item[];
+  at: number;
+  total: number;
+  within?: SearchedList;
+};
 
 /**
  * Where a page of a list starts: at a position, with 0 the newest, or around a row the list holds.

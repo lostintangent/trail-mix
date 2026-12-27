@@ -32,6 +32,7 @@ import {
   messageIn,
   noteIn,
   searchable,
+  SECOND,
   type Row,
 } from './rows.ts';
 import type { Sql, SqlValue } from './schema.ts';
@@ -42,13 +43,6 @@ import type { Sql, SqlValue } from './schema.ts';
  * row per conversation current, so every list is a single range read however large the index.
  */
 export type EnvelopeIndex = ReturnType<typeof envelopeIndex>;
-
-/**
- * A message's rowid is the second its date names times this, plus a count of those before it in
- * that second, so rowids order by date and the full-text table, which shares them, reads its
- * matches newest first.
- */
-const SECOND = 2 ** 20;
 
 /**
  * `own` gives the member's addresses, so a conversation's row can name the picture of its newest

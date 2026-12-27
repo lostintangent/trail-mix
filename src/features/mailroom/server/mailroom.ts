@@ -309,8 +309,11 @@ export class Mailroom extends DurableObject implements Contract {
     if (checked.in !== 'search') {
       return this.avatars.page(this.store.page(checked, asked, undefined, input.keptOf(keep)));
     }
-    if (!checked.fullText) return this.avatars.page(this.store.search(checked.text, asked));
-    return this.avatars.page(await this.fullText.page(checked.text, asked));
+    const found = checked.fullText
+      ? await this.fullText.page(checked, asked)
+      : this.store.search(checked, asked);
+    // Named again, so a client can tell this answer from that of a deployment that can't scope.
+    return this.avatars.page(checked.within ? { ...found, within: checked.within } : found);
   }
 
   people(typed: string): Promise<Person[]> {

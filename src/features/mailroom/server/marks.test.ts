@@ -119,7 +119,7 @@ test('the index finds a row exactly when every word typed is marked in it', () =
 
   const disagree: string[] = [];
   for (const search of SEARCHES) {
-    const found = new Set(store.search(search).items.map(({ subject }) => subject));
+    const found = new Set(store.search({ text: search }).items.map(({ subject }) => subject));
     for (const subject of SUBJECTS) {
       const isMarked = marksOf(search).every((mark) =>
         highlight(subject, [mark]).some((run) => run.isMarked),

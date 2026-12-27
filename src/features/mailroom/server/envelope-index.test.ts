@@ -9,6 +9,7 @@ import {
   type FolderRef,
   type FolderRole,
   type ListItem,
+  type SearchedList,
   type SyncEvent,
 } from '../../mail/core/index.ts';
 import { seededRandom } from '../../../shared/random.ts';
@@ -924,7 +925,7 @@ describe('an upgrade to lists of unread mail', () => {
 describe('search', () => {
   /** The subjects of every conversation a search finds, newest first. */
   const found = (store: EnvelopeIndex, text: string) =>
-    store.search(text).items.map((item) => item.subject);
+    store.search({ text }).items.map((item) => item.subject);
 
   test('finds a word as it is typed in senders, recipients, subjects and previews', () => {
     const store = fresh();
@@ -956,7 +957,7 @@ describe('search', () => {
     expect(found(store, 'café standup')).toEqual([]);
     // FTS5's own syntax is just more words.
     expect(found(store, 'friday OR NEAR( "* ^')).toEqual([]);
-    expect(store.search('  "* ')).toEqual({ items: [], at: 0, total: 0 });
+    expect(store.search({ text: '  "* ' })).toEqual({ items: [], at: 0, total: 0 });
   });
 
   test('finds a ligature or a fullwidth word by its plain form, and the other way round', () => {
@@ -991,7 +992,7 @@ describe('search', () => {
     );
     const rows: string[] = [];
     for (let at = 0; at < 7; at += 3) {
-      const page = store.search('lunch', at, 3);
+      const page = store.search({ text: 'lunch' }, at, 3);
       expect([page.at, page.total]).toEqual([at, 7]);
       rows.push(...page.items.map((item) => `${item.account} ${item.subject}`));
     }
@@ -1019,7 +1020,7 @@ describe('search', () => {
         envelope('Budget numbers', { date: '2026-11-05T08:00:00.000Z' }),
       ),
     );
-    const rows = store.search('budget').items;
+    const rows = store.search({ text: 'budget' }).items;
     expect(
       rows.map(({ subject, preview, date, count }) => [subject, preview, date, count]),
     ).toEqual([
@@ -1048,7 +1049,7 @@ describe('search', () => {
     );
     const rows: string[] = [];
     for (let at = 0; at < 8; at += 2) {
-      const page = store.search('kiwi', at, 2);
+      const page = store.search({ text: 'kiwi' }, at, 2);
       expect(page.total).toBe(8);
       rows.push(...page.items.map(({ subject }) => subject));
     }
@@ -1072,14 +1073,16 @@ describe('search', () => {
         envelope('Plum tart', { date: day(9) }),
       ),
     );
-    const plum = store.search('plum').items[0]!.id;
-    expectPagesAround((at, size) => store.search('kiwi', at, size), 3, plum);
+    const plum = store.search({ text: 'plum' }).items[0]!.id;
+    expectPagesAround((at, size) => store.search({ text: 'kiwi' }, at, size), 3, plum);
     // A full-text search's rows, which the servers found, page alike.
-    const found = store.search('kiwi').items;
+    const found = store.search({ text: 'kiwi' }).items;
     expectPagesAround((at, size) => pageAfter(found, at, size), 3, plum);
     // A match past the limit isn't listed, so the page is the first.
     const oldest = found.at(-1)!.id;
-    expect(store.search('kiwi', { around: oldest }, 2, 4)).toEqual(store.search('kiwi', 0, 2, 4));
+    expect(store.search({ text: 'kiwi' }, { around: oldest }, 2, 4)).toEqual(
+      store.search({ text: 'kiwi' }, 0, 2, 4),
+    );
   });
 
   test('a search lists only its newest conversations up to its limit, and counts no further', () => {
@@ -1092,7 +1095,7 @@ describe('search', () => {
         ...[8, 7, 6, 5].map((n) => envelope(`Kiwi ${n}`, { date: day(n) })),
       ),
     );
-    const listed = (at: number) => store.search('kiwi', at, 2, 3);
+    const listed = (at: number) => store.search({ text: 'kiwi' }, at, 2, 3);
 
     expect(
       [listed(0), listed(2), listed(4)].map(({ items, total }) => [items.length, total]),
@@ -1106,7 +1109,96 @@ describe('search', () => {
       'Kiwi 8',
       'Kiwi 7',
     ]);
-    expect(store.search('kiwi', 0, 2, 10).total).toBe(5);
+    expect(store.search({ text: 'kiwi' }, 0, 2, 10).total).toBe(5);
+  });
+
+  test('within a list, matches only its messages, and shows each conversation by its newest there', () => {
+    const store = fresh();
+    const lunch = envelope('Lunch', { path: 'Sent', date: day(1) });
+    store.fold(
+      arrive(
+        lunch,
+        envelope('Re: Lunch', { references: [lunch.messageId], date: day(2) }),
+        envelope('Lunch at work', { account: 'work', date: day(3) }),
+        envelope('Lunch receipts', { path: 'Projects', date: day(4) }),
+      ),
+    );
+    const within = (list: SearchedList) =>
+      store
+        .search({ text: 'lunch', within: list })
+        .items.map(({ subject, date, count }) => [subject, date, count]);
+
+    // One conversation, shown by its message in Sent within Sent, and by its reply within Inbox.
+    expect(within({ in: 'folder', folder: { account: 'personal', path: 'Sent' } })).toEqual([
+      ['Lunch', day(1), 2],
+    ]);
+    expect(within({ in: 'folder', folder: { account: 'personal', path: 'INBOX' } })).toEqual([
+      ['Re: Lunch', day(2), 2],
+    ]);
+    expect(within({ in: 'inbox' })).toEqual([
+      ['Lunch at work', day(3), 1],
+      ['Re: Lunch', day(2), 2],
+    ]);
+    // A folder is its account's, and one the account doesn't have holds nothing.
+    expect(within({ in: 'folder', folder: { account: 'work', path: 'INBOX' } })).toEqual([
+      ['Lunch at work', day(3), 1],
+    ]);
+    expect(within({ in: 'folder', folder: { account: 'work', path: 'Sent' } })).toEqual([]);
+    expect(found(store, 'lunch')).toEqual(['Lunch receipts', 'Lunch at work', 'Re: Lunch']);
+  });
+
+  test('within Flagged, matches only the messages flagged, not the rest of their conversations', () => {
+    const store = fresh();
+    const plans = envelope('Plans', { date: day(1), flags: { ...FLAGS, flagged: true } });
+    const reply = envelope('Re: Plans', { references: [plans.messageId], date: day(2) });
+    store.fold(arrive(plans, reply, envelope('Plans B', { date: day(3) })));
+    const flagged = () =>
+      store
+        .search({ text: 'plans', within: { in: 'flagged' } })
+        .items.map(({ subject, date }) => [subject, date]);
+
+    expect(flagged()).toEqual([['Plans', day(1)]]);
+    store.fold([{ type: 'flags', ref: reply, flags: { ...FLAGS, flagged: true } }]);
+    expect(flagged()).toEqual([['Re: Plans', day(2)]]);
+    store.fold([
+      { type: 'flags', ref: plans, flags: FLAGS },
+      { type: 'flags', ref: reply, flags: FLAGS },
+    ]);
+    expect(flagged()).toEqual([]);
+  });
+
+  test('within a list, lists its matches however many newer ones lie outside it', () => {
+    const store = fresh();
+    store.fold(
+      arrive(
+        ...[10, 9, 8, 7, 6].map((n) => envelope(`Kiwi ${n}`, { date: day(n) })),
+        envelope('Kiwi jam', { path: 'Projects', date: day(2) }),
+        envelope('Kiwi tart', { path: 'Projects', date: day(1) }),
+      ),
+    );
+    const projects = { in: 'folder', folder: { account: 'personal', path: 'Projects' } } as const;
+    const page = store.search({ text: 'kiwi', within: projects }, 0, 50, 3);
+    expect(page.items.map(({ subject }) => subject)).toEqual(['Kiwi jam', 'Kiwi tart']);
+    expect(page.total).toBe(2);
+    expect(store.search({ text: 'kiwi' }, 0, 50, 3).total).toBe(3);
+  });
+
+  test('matches in the same second list by date, then by conversation, the highest first', () => {
+    const store = fresh();
+    // Each pair arrives in the order its rowids would list it wrong.
+    store.fold(
+      arrive(
+        envelope('Kiwi late', { date: '2026-11-09T12:00:00.750Z' }),
+        envelope('Kiwi early', { date: '2026-11-09T12:00:00.250Z' }),
+        envelope('Kiwi d', { date: '2026-11-09T11:00:00.000Z' }),
+        envelope('Kiwi c', { date: '2026-11-09T11:00:00.000Z' }),
+      ),
+    );
+    const order = ['Kiwi late', 'Kiwi early', 'Kiwi d', 'Kiwi c'];
+    expect(found(store, 'kiwi')).toEqual(order);
+    expect(
+      store.search({ text: 'kiwi', within: { in: 'inbox' } }).items.map(({ subject }) => subject),
+    ).toEqual(order);
   });
 
   test('a message re-flagged or re-linked keeps its place', () => {
@@ -1114,22 +1206,24 @@ describe('search', () => {
     const pie = envelope('Kiwi pie', { date: day(8) });
     const tart = envelope('Kiwi tart', { date: day(4) });
     store.fold(arrive(pie, tart, envelope('Kiwi jam', { date: day(6) })));
-    const before = store.search('kiwi').items.map(({ subject, date }) => [subject, date]);
+    const before = store.search({ text: 'kiwi' }).items.map(({ subject, date }) => [subject, date]);
     expect(before.map(([subject]) => subject)).toEqual(['Kiwi pie', 'Kiwi jam', 'Kiwi tart']);
 
     store.fold([{ type: 'flags', ref: tart, flags: { ...tart.flags, seen: true, flagged: true } }]);
-    expect(store.search('kiwi').items.map(({ subject, date }) => [subject, date])).toEqual(before);
+    expect(
+      store.search({ text: 'kiwi' }).items.map(({ subject, date }) => [subject, date]),
+    ).toEqual(before);
 
     // A reply to both pie and tart joins them, so the tart moves into the pie's conversation.
     store.fold(
       arrive(envelope('Recipes', { references: [pie.messageId, tart.messageId], date: day(9) })),
     );
-    const rows = store.search('kiwi', undefined, 1);
+    const rows = store.search({ text: 'kiwi' }, undefined, 1);
     expect(rows.items.map(({ subject, date, count }) => [subject, date, count])).toEqual([
       ['Kiwi pie', day(8), 3],
     ]);
     expect(rows.total).toBe(2);
-    const rest = store.search('kiwi', 1, 1);
+    const rest = store.search({ text: 'kiwi' }, 1, 1);
     expect(rest.items.map(({ subject }) => subject)).toEqual(['Kiwi jam']);
   });
 

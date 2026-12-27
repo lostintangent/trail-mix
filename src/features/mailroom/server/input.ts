@@ -9,6 +9,7 @@ import {
   type FolderRef,
   type FolderRole,
   type MessageRef,
+  type SearchedList,
   type View,
 } from '../../mail/core/index.ts';
 import type { Endpoint } from '../../providers/index.ts';
@@ -76,14 +77,34 @@ export function viewOf(value: unknown): View {
     case 'drafts':
     case 'outbox':
       return { in: view.in };
-    case 'search':
+    case 'search': {
+      const within = optional(view.within, searchedListOf);
       return {
         in: 'search',
         text: textOf(view.text, 'A search'),
         ...(view.fullText === true ? { fullText: true } : {}),
+        ...(within ? { within } : {}),
       };
+    }
     default:
       throw new TypeError('That isn’t a view.');
+  }
+}
+
+/**
+ * The list a search is scoped to. One it can't read is refused, never dropped, since a search that
+ * went unscoped would answer as if it were.
+ */
+function searchedListOf(value: unknown): SearchedList {
+  const list = record(value, 'a list to search');
+  switch (list.in) {
+    case 'folder':
+      return { in: 'folder', folder: folderOf(list.folder) };
+    case 'inbox':
+    case 'flagged':
+      return { in: list.in };
+    default:
+      throw new TypeError('That isn’t a list to search.');
   }
 }
 

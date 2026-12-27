@@ -7,12 +7,14 @@ import {
   refOf,
   type Account,
   type Body,
+  type ConversationSummary,
   type Folder,
   type Hint,
   type Message,
   type MessageRef,
   type Moved,
   type Outgoing,
+  type SearchedList,
 } from '../../mail/core/index.ts';
 import { RESTARTED, UNDO_SECONDS } from '../../outbox/core/index.ts';
 import PostalMime from 'postal-mime';
@@ -36,7 +38,7 @@ import { mailrooms, member, setupOf } from '../../../../tests/mailrooms.ts';
 import { LOGO, message } from '../../../../tests/message.ts';
 import type { LocalWorker } from '../../../../tests/workerd.ts';
 import { WAKE } from './sync.ts';
-import type { Synced, Wake } from './test-worker.ts';
+import type { Searched, Synced, Wake } from './test-worker.ts';
 
 const { alice, bob } = users;
 const AT = '2026-11-09T12:00:00.000Z';
@@ -267,6 +269,60 @@ describe('The Mailroom', () => {
     // A restart forgets what the search found, and the conversation reads as one gone elsewhere.
     await ada.call('restart').catch(() => {});
     expect(await ada.call('conversation', rows[0]!.id)).toEqual([]);
+  }, 30_000);
+
+  test('a search within a list matches only its mail, shows each row by it, and names the list again', async () => {
+    const folder = (path: string) =>
+      ({ in: 'folder', folder: { account: account.id, path } }) as const;
+    const [inbox, sent, archive] = [folder('INBOX'), folder('Sent'), folder('Archive')];
+    const asked = (text: string, within: SearchedList, fullText = false) =>
+      ada.call<Page>('conversations', { in: 'search', text, within, fullText }, 0);
+    const shown = async (text: string, within: SearchedList, fullText = false) =>
+      (await asked(text, within, fullText)).items.map(
+        (row) => (row as ConversationSummary).subject,
+      );
+
+    // One conversation, shown by Ada's question within Sent and by its answer within Inbox.
+    expect(await shown('lunch', sent)).toEqual(['Lunch']);
+    expect(await shown('lunch', inbox)).toEqual(['Re: Lunch']);
+    expect(await shown('lunch', { in: 'inbox' })).toEqual(['Re: Lunch']);
+    // A page names the list it was asked within even when nothing matches, or nothing could, and
+    // a search within none names none.
+    expect(await asked('tickets', sent)).toEqual({ items: [], at: 0, total: 0, within: sent });
+    expect(await asked('  "* ', { in: 'flagged' })).toEqual({
+      items: [],
+      at: 0,
+      total: 0,
+      within: { in: 'flagged' },
+    });
+    expect(
+      await ada.call<Page>('conversations', { in: 'search', text: 'lunch' }, 0),
+    ).not.toHaveProperty('within');
+    await expect(
+      ada.call('conversations', { in: 'search', text: 'lunch', within: { in: 'drafts' } }, 0),
+    ).rejects.toThrow('That isn’t a list to search.');
+
+    // The servers are asked only for the list's mail: its folders, or each one's flagged mail.
+    const before = (await ada.call<Searched[]>('searchLog')).length;
+    expect(await shown('periwinkle', archive, true)).toEqual(['Old letter']);
+    expect(await asked('periwinkle', inbox, true)).toEqual({
+      items: [],
+      at: 0,
+      total: 0,
+      within: inbox,
+    });
+    expect(await shown('periwinkle', { in: 'inbox' }, true)).toEqual([]);
+    expect(await shown('periwinkle', { in: 'flagged' }, true)).toEqual([]);
+    const log = (await ada.call<Searched[]>('searchLog')).slice(before);
+    expect(log.slice(0, 3)).toEqual([
+      { path: 'Archive', text: 'periwinkle' },
+      { path: 'INBOX', text: 'periwinkle' },
+      { path: 'INBOX', text: 'periwinkle' },
+    ]);
+    const folders = (await ada.call<Folder[]>('folders')).map(({ path }) => path).toSorted();
+    expect(log.slice(3).toSorted((a, b) => a.path.localeCompare(b.path))).toEqual(
+      folders.map((path) => ({ path, text: 'periwinkle', only: { flagged: true } })),
+    );
   }, 30_000);
 
   /** Has Ada's Mailroom check every folder, as a device opening does. */
