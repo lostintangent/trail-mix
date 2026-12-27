@@ -9,6 +9,7 @@ import {
   test,
 } from 'bun:test';
 import { vapidHeaders } from '@block65/webcrypto-web-push';
+import { jwtVerify, SignJWT, UnsecuredJWT, type JWTPayload } from 'jose';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pushOf } from '../src/features/notifications/core/push.ts';
@@ -96,23 +97,13 @@ function standInApple(publisher: CryptoKey) {
     apple: async (url: string, init: RequestInit): Promise<Response> => {
       const headers = Object.fromEntries(new Headers(init.headers));
       const jwt = /^bearer (.+)$/.exec(headers.authorization ?? '')?.[1] ?? '';
-      const [header = '', claims = '', signature = ''] = jwt.split('.');
-      const signed = await crypto.subtle.verify(
-        { name: 'ECDSA', hash: 'SHA-256' },
-        publisher,
-        Uint8Array.fromBase64(signature, { alphabet: 'base64url' }),
-        new TextEncoder().encode(`${header}.${claims}`),
-      );
-      if (!signed) return Response.json({ reason: 'InvalidProviderToken' }, { status: 403 });
-      const part = (value: string): unknown =>
-        JSON.parse(
-          new TextDecoder().decode(Uint8Array.fromBase64(value, { alphabet: 'base64url' })),
-        );
+      const verified = await jwtVerify(jwt, publisher).catch(() => undefined);
+      if (!verified) return Response.json({ reason: 'InvalidProviderToken' }, { status: 403 });
       received.push({
         url,
         headers,
         payload: JSON.parse(init.body as string) as Notification['payload'],
-        token: { jwt, header: part(header), claims: part(claims) },
+        token: { jwt, header: verified.protectedHeader, claims: verified.payload },
       });
       return answer();
     },
@@ -189,17 +180,10 @@ async function pushed(
   return new Request(to, { method: 'POST', headers: sent, body: new Uint8Array(body) });
 }
 
-/** A VAPID header signed by hand, by `signer`, naming the key `k`, with these claims. */
-async function signedBy(signer: CryptoKey, k: string, claims: object, alg = 'ES256') {
-  const part = (value: object) =>
-    new TextEncoder().encode(JSON.stringify(value)).toBase64(URL_SAFE);
-  const unsigned = `${part({ typ: 'JWT', alg })}.${part(claims)}`;
-  const signature = await crypto.subtle.sign(
-    { name: 'ECDSA', hash: 'SHA-256' },
-    signer,
-    new TextEncoder().encode(unsigned),
-  );
-  return `vapid t=${unsigned}.${new Uint8Array(signature).toBase64(URL_SAFE)}, k=${k}`;
+/** A VAPID header signed by `signer`, naming the key `k`, with these claims. */
+async function signedBy(signer: CryptoKey, k: string, claims: JWTPayload) {
+  const t = await new SignJWT(claims).setProtectedHeader({ typ: 'JWT', alg: 'ES256' }).sign(signer);
+  return `vapid t=${t}, k=${k}`;
 }
 
 // The relay logs each refusal from Apple for the publisher, which the tests ask for on purpose.
@@ -305,7 +289,7 @@ describe('a push', () => {
       await signedBy(signer, key.publicKey, { ...fine, aud: 'https://fcm.googleapis.com' }),
       await signedBy(signer, key.publicKey, { ...fine, exp: NOW / 1000 }),
       await signedBy(signer, key.publicKey, { ...fine, exp: NOW / 1000 + 25 * 3600 }),
-      await signedBy(signer, key.publicKey, fine, 'none'),
+      `vapid t=${new UnsecuredJWT(fine).encode()}, k=${key.publicKey}`,
       `WebPush ${(await signedBy(signer, key.publicKey, fine)).slice(8)}`,
       null,
     ];

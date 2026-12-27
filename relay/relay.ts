@@ -1,3 +1,4 @@
+import { importPKCS8, jwtVerify, SignJWT } from 'jose';
 import { networkOf } from '../src/shared/network.ts';
 
 /**
@@ -95,7 +96,7 @@ async function push(
   const pushKey = await pushKeyOf(encodedKey!);
   if (!pushKey) return said(404, 'This endpoint’s push key isn’t a P-256 point.');
   const origin = new URL(request.url).origin;
-  if (!(await isSigned(request.headers.get('authorization'), pushKey, origin))) {
+  if (!(await isSigned(request.headers.get('authorization'), encodedKey!, pushKey, origin))) {
     return said(403, 'A push needs a VAPID token signed by the push key its endpoint names.');
   }
   const ttl = request.headers.get('ttl');
@@ -176,30 +177,26 @@ async function revoke(request: Request, env: Relay, id: string): Promise<Respons
   return new Response(null, { status: 204 });
 }
 
-/** A deployment's push key, as an endpoint names it. */
-type PushKey = { point: Uint8Array; key: CryptoKey };
-
 /** The push key an endpoint names, ready to check signatures, unless it isn't a P-256 point. */
-async function pushKeyOf(encoded: string): Promise<PushKey | undefined> {
+async function pushKeyOf(encoded: string): Promise<CryptoKey | undefined> {
   try {
     const point = Uint8Array.fromBase64(encoded, { alphabet: 'base64url' });
-    if (point.byteLength !== 65 || point[0] !== 4) return undefined;
     const algorithm = { name: 'ECDSA', namedCurve: 'P-256' };
-    const key = await crypto.subtle.importKey('raw', point, algorithm, false, ['verify']);
-    return { point, key };
+    return await crypto.subtle.importKey('raw', point, algorithm, false, ['verify']);
   } catch {
     return undefined;
   }
 }
 
 /**
- * Whether a VAPID `Authorization` (RFC 8292) is signed by the push key and made for this relay: its
- * `k` is that key, its token is ES256 signed by it, its audience is the relay's origin, and it
- * expires within the next day.
+ * Whether a VAPID `Authorization` (RFC 8292) is signed by the endpoint's push key and made for this
+ * relay: its `k` is that key, its token is ES256 signed by it, its audience is the relay's origin,
+ * and it expires within the next day.
  */
 async function isSigned(
   authorization: string | null,
-  { point, key }: PushKey,
+  encodedKey: string,
+  key: CryptoKey,
   origin: string,
 ): Promise<boolean> {
   const [, parameters = ''] = /^vapid\s+(.*)$/i.exec(authorization ?? '') ?? [];
@@ -209,23 +206,13 @@ async function isSigned(
       return [name.toLowerCase(), value];
     }),
   );
-  const [header, claims, signature, extra] = (named.get('t') ?? '').split('.');
-  if (!header || !claims || !signature || extra !== undefined) return false;
+  if (named.get('k') !== encodedKey) return false;
   try {
-    const k = Uint8Array.fromBase64(named.get('k') ?? '', { alphabet: 'base64url' });
-    if (k.byteLength !== point.byteLength || k.some((byte, i) => byte !== point[i])) return false;
-    if ((decoded(header) as { alg?: unknown }).alg !== 'ES256') return false;
-    const { aud, exp } = decoded(claims) as { aud?: unknown; exp?: unknown };
-    const now = Date.now() / 1000;
-    if (aud !== origin || typeof exp !== 'number' || exp <= now || exp > now + MOST_VAPID_S) {
-      return false;
-    }
-    return await crypto.subtle.verify(
-      { name: 'ECDSA', hash: 'SHA-256' },
-      key,
-      Uint8Array.fromBase64(signature, { alphabet: 'base64url' }),
-      new TextEncoder().encode(`${header}.${claims}`),
-    );
+    const { payload } = await jwtVerify(named.get('t') ?? '', key, {
+      audience: origin,
+      requiredClaims: ['exp'],
+    });
+    return payload.exp! <= Date.now() / 1000 + MOST_VAPID_S;
   } catch {
     return false;
   }
@@ -267,9 +254,7 @@ async function signerOf(env: Relay): Promise<Signer | undefined> {
     return held;
   }
   try {
-    const der = Uint8Array.fromBase64(pem.replace(/-----[^-]+-----/g, ''));
-    const algorithm = { name: 'ECDSA', namedCurve: 'P-256' };
-    const key = await crypto.subtle.importKey('pkcs8', der, algorithm, false, ['sign']);
+    const key = await importPKCS8(pem.trim(), 'ES256');
     return (signer = { pem, keyId, teamId, topic, key });
   } catch {
     return undefined;
@@ -280,14 +265,11 @@ async function signerOf(env: Relay): Promise<Signer | undefined> {
 async function tokenOf(by: Signer): Promise<string> {
   const iat = Math.floor(Date.now() / 1000 / TOKEN_S) * TOKEN_S;
   if (token?.by === by && token.iat === iat) return token.jwt;
-  const header = encoded({ alg: 'ES256', kid: by.keyId });
-  const claims = encoded({ iss: by.teamId, iat });
-  const signature = await crypto.subtle.sign(
-    { name: 'ECDSA', hash: 'SHA-256' },
-    by.key,
-    new TextEncoder().encode(`${header}.${claims}`),
-  );
-  const jwt = `${header}.${claims}.${new Uint8Array(signature).toBase64(URL_SAFE)}`;
+  const jwt = await new SignJWT()
+    .setProtectedHeader({ alg: 'ES256', kid: by.keyId })
+    .setIssuer(by.teamId)
+    .setIssuedAt(iat)
+    .sign(by.key);
   token = { jwt, iat, by };
   return jwt;
 }
@@ -302,17 +284,9 @@ async function reasonOf(answer: Response): Promise<string> {
   }
 }
 
-const URL_SAFE = { alphabet: 'base64url', omitPadding: true } as const;
-
-const encoded = (value: unknown) =>
-  new TextEncoder().encode(JSON.stringify(value)).toBase64(URL_SAFE);
-
-const decoded = (part: string): unknown =>
-  JSON.parse(new TextDecoder().decode(Uint8Array.fromBase64(part, { alphabet: 'base64url' })));
-
 async function sha256(value: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
-  return new Uint8Array(digest).toBase64(URL_SAFE);
+  return new Uint8Array(digest).toBase64({ alphabet: 'base64url', omitPadding: true });
 }
 
 function said(status: number, words: string, headers: Record<string, string> = {}): Response {
