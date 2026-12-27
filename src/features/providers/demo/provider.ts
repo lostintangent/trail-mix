@@ -18,13 +18,13 @@ import * as server from './mailbox.ts';
 import { BUSY_FOLDER, BUSY_LIST, DEMO_ACCOUNTS, UNREACHABLE, type DemoKind } from './stories.ts';
 
 /**
- * The demo provider: a MailProvider over the demo mailbox, for tests, agents, previews and the
- * public demo. It keeps the mailbox as a value, hands every change to `save` so the Mailroom can
+ * The demo provider: a MailProvider over the demo mailbox, for development, tests, agents and
+ * previews. It keeps the mailbox as a value, hands every change to `save` so the Mailroom can
  * keep it, and syncs through the same reconciliation as IMAP, since the mailbox numbers its
  * messages as an IMAP server does.
  *
  * The rest of the server is the world the provider meets: mail arriving, another client, the host
- * accepting mail. The contract suite plays it, and the public demo can too.
+ * accepting mail. The contract suite plays it.
  */
 export type DemoServer = {
   provider: MailProvider;

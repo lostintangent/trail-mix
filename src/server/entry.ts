@@ -7,10 +7,8 @@ import { demoImages, proxyImage } from './routes/images.ts';
 import { serveAvatar } from './routes/avatars.ts';
 import { serveMessageBytes } from './routes/messages.ts';
 import { updates } from './routes/updates.ts';
-import { gateOf, isChangeAllowed, tooManyChanges } from './visitors.ts';
 
 export { Mailroom } from '../features/mailroom/server/index.ts';
-export { VisitorGate } from './visitors.ts';
 
 /** Whether this isolate has served a request yet. Its first one paid for starting it. */
 let started = false;
@@ -29,34 +27,22 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/health') return Response.json({ version: env.VERSION ?? 'development' });
 
-    const signIn = signInFor({ ...env, VISITOR_GATE: env.VISITORS && gateOf(env.VISITORS) });
+    const signIn = signInFor(env);
     if (!signIn) return setupPage(url);
     if (!isFromTrailMix(request)) return new Response('Forbidden', { status: 403 });
-    const message = readMessagePath(url.pathname);
-    const avatar = readAvatarPath(url.pathname);
-    const called = readApiPath(url.pathname);
-    // Everything but the page and remote images reaches the member's Mailroom, which may make one.
-    const reachesMailroom = (message ?? avatar ?? called) !== null || url.pathname === '/updates';
-    const signed = await signIn(request, { reachesMailroom });
-    if (signed instanceof Response) return signed;
-    const { member, setCookie, isLetIn = true } = signed;
+    const member = await signIn(request);
+    if (member instanceof Response) return member;
     // Each response says where its time went, so a member's browser can show it.
     const timing: Timed[] = [
       ...(isFirst ? [{ name: 'isolate', note: 'The Worker started for this request' }] : []),
       { name: 'access', ms: performance.now() - begun },
     ];
     const answer = (response: Response) =>
-      finished(response, setCookie, [...timing, { name: 'worker', ms: performance.now() - begun }]);
-    if (called && !called.isQuery && !(await isChangeAllowed(env.VISITOR_CHANGES, request))) {
-      return answer(tooManyChanges());
-    }
+      finished(response, [...timing, { name: 'worker', ms: performance.now() - begun }]);
 
-    // A new stub each time it's reached, since one that threw stays broken. A visitor the demo's
-    // gate hasn't let in reaches none, so no route, however it is reached, makes a Mailroom past it.
-    const mailroom = () => {
-      if (!isLetIn) throw new Error('The demo’s gate hasn’t let this visitor in.');
-      return env.MAILROOM.getByName(member);
-    };
+    // A new stub each time it's reached, since one that threw stays broken.
+    const mailroom = () => env.MAILROOM.getByName(member);
+    const called = readApiPath(url.pathname);
     if (called) {
       const asking = {
         // Workers' RPC types widen tuples, such as a body's headers, to arrays, though each
@@ -69,7 +55,9 @@ export default {
       return answer(await api(request, called, asking));
     }
     if (url.pathname === '/updates') return answer(await updates(request, mailroom()));
+    const message = readMessagePath(url.pathname);
     if (message) return answer(await serveMessageBytes(message, mailroom()));
+    const avatar = readAvatarPath(url.pathname);
     if (avatar) return answer(await serveAvatar(avatar, mailroom()));
     if (url.pathname === '/images') {
       return answer(env.DEMO_MAILBOX ? demoImages(request) : await proxyImage(request));
@@ -79,19 +67,13 @@ export default {
 };
 
 /**
- * A response as the Worker sends it: with the cookie sign-in keeps, where it keeps one, and a
- * Server-Timing header of the parts of its time. On Cloudflare a clock stands still while code
- * runs, so each part counts waiting, such as on the network or the Mailroom. A socket's upgrade
- * goes as it is, since its page set the cookie already.
+ * A response as the Worker sends it, with a Server-Timing header of the parts of its time. On
+ * Cloudflare a clock stands still while code runs, so each part counts waiting, such as on the
+ * network or the Mailroom. A socket's upgrade goes as it is.
  */
-function finished(
-  response: Response,
-  setCookie: string | undefined,
-  timing: readonly Timed[],
-): Response {
+function finished(response: Response, timing: readonly Timed[]): Response {
   if (response.status === 101) return response;
   const timed = new Response(response.body, response);
-  if (setCookie) timed.headers.append('Set-Cookie', setCookie);
   timed.headers.set(
     'Server-Timing',
     timing

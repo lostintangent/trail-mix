@@ -1,6 +1,5 @@
 import {
   existsSync,
-  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -9,7 +8,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative } from 'node:path';
+import { join, relative } from 'node:path';
 import { tether, WATCHDOG } from '../tether.ts';
 
 const ROOT = join(import.meta.dir, '../..');
@@ -38,32 +37,25 @@ const KEPT_LINES = 300;
  * keeps its storage in a fresh place, removed when it stops, so Mailrooms an earlier run left, with
  * accounts that still check the test mail server, never wake into this one.
  *
- * `build` names another build to serve, such as the public demo's, which runs as it is deployed:
- * with its own configuration's variables and `vars`, and none from `dev.vars.example`.
- *
- * One preview runs at a time. Each writes its build's `.dev.vars` and points `vite preview` at its
- * build, one file each, so a second would change what the first restarts with.
+ * One preview runs at a time. Each writes the build's `.dev.vars`, one file, so a second would
+ * change what the first restarts with.
  */
 export async function startPreview(
   vars: Record<string, string> = {},
   env: Record<string, string> = {},
-  build: Build = BUILDS.app,
 ): Promise<Preview> {
-  if (!existsSync(join(ROOT, build.directory, 'server/wrangler.json'))) {
-    throw new Error(`There is no build to drive. Run \`${build.command}\` first.`);
+  if (!existsSync(join(ROOT, BUILT, 'server/wrangler.json'))) {
+    throw new Error('There is no build to drive. Run `bun run build` first.');
   }
-  const changed = changedSince(build);
+  const changed = changedSince();
   if (changed) {
-    throw new Error(
-      `${build.directory} is older than ${changed}. Run \`${build.command}\` to build it again.`,
-    );
+    throw new Error(`${BUILT} is older than ${changed}. Run \`bun run build\` to build it again.`);
   }
   if (isRunning) {
     throw new Error('A preview is already running. Stop it before starting another.');
   }
   isRunning = true;
-  const restoreVars = writeVars(build, build === BUILDS.app ? { ...exampleVars(), ...vars } : vars);
-  const restoreBuild = pointAt(build);
+  const restoreVars = writeVars({ ...exampleVars(), ...vars });
   const state = mkdtempSync(join(tmpdir(), 'trail-mix-preview-'));
   const tied = tether();
   // A shell starts the watchdog and then becomes `vite preview`, in a process group of its own,
@@ -110,7 +102,6 @@ export async function startPreview(
       tied.end(server.pid);
       await server.exited;
       restoreVars();
-      restoreBuild();
       rmSync(state, { recursive: true, force: true });
     } finally {
       isRunning = false;
@@ -132,12 +123,8 @@ export async function startPreview(
 /** Whether a preview this process started is running. */
 let isRunning = false;
 
-/** A build the tests drive: where it is, and the command that makes it. */
-export type Build = { directory: string; command: string };
-export const BUILDS = {
-  app: { directory: 'dist', command: 'bun run build' },
-  demo: { directory: 'dist-demo', command: 'bun run build:demo' },
-} satisfies Record<string, Build>;
+/** Where the build the tests drive is, as `bun run build` makes it. */
+export const BUILT = 'dist';
 
 /** What a build is made from: the app's source, what it serves as it is, and how it is built. */
 const BUILD_INPUTS = [
@@ -154,8 +141,8 @@ const BUILD_INPUTS = [
  * if the build is current. A build is made when its Worker's configuration is written, last. A test
  * under `src` builds into nothing, so changing one leaves the build current.
  */
-export function changedSince(build: Build, root = ROOT): string | undefined {
-  const builtAt = statSync(join(root, build.directory, 'server/wrangler.json')).mtimeMs;
+export function changedSince(root = ROOT): string | undefined {
+  const builtAt = statSync(join(root, BUILT, 'server/wrangler.json')).mtimeMs;
   let newest: { path: string; at: number } | undefined;
   for (const path of inputsIn(root)) {
     const at = statSync(path).mtimeMs;
@@ -190,23 +177,9 @@ function exampleVars(): Record<string, string> {
   );
 }
 
-/**
- * Points the preview at `build`, and returns its undo. Vite's preview serves the Worker that the
- * last build named in `.wrangler/deploy/config.json`, whatever its output folder, so after the
- * demo's build it would serve the demo.
- */
-function pointAt(build: Build): () => void {
-  const file = join(ROOT, '.wrangler/deploy/config.json');
-  const original = existsSync(file) ? readFileSync(file, 'utf8') : undefined;
-  mkdirSync(dirname(file), { recursive: true });
-  const configPath = `../../${build.directory}/server/wrangler.json`;
-  writeFileSync(file, JSON.stringify({ configPath, auxiliaryWorkers: [] }));
-  return () => (original === undefined ? rmSync(file) : writeFileSync(file, original));
-}
-
 /** Writes the build's `.dev.vars`, which the preview reads, and returns its undo. */
-function writeVars(build: Build, vars: Record<string, string>): () => void {
-  const file = join(ROOT, build.directory, 'server/.dev.vars');
+function writeVars(vars: Record<string, string>): () => void {
+  const file = join(ROOT, BUILT, 'server/.dev.vars');
   const original = existsSync(file) ? readFileSync(file, 'utf8') : undefined;
   const lines = Object.entries(vars).map(([name, value]) => `${name}='${value}'`);
   writeFileSync(file, [...lines, ''].join('\n'));

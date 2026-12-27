@@ -1,7 +1,7 @@
 name: Deploy
 
-# Production for every push to main, then the public demo, the publisher's push relay beside them,
-# and a preview for every pull request from this repository, each once CI has passed: CI calls this workflow after its three jobs.
+# Production for every push to main, the publisher's push relay beside it, and a preview for every
+# pull request from this repository, each once CI has passed: CI calls this workflow after its jobs.
 # Nothing deploys unless the repository holds the Cloudflare secrets, so a fork's pull request,
 # which never gets them, builds and tests but never deploys. No step here runs a fork's code with a secret: there is no
 # pull_request_target or workflow_run, and every job that deploys runs only for this repository.
@@ -177,45 +177,6 @@ jobs:
           APNS_KEY_ID: ${{ vars.APNS_KEY_ID }}
           APNS_TEAM_ID: ${{ vars.APNS_TEAM_ID }}
           APNS_TOPIC: ${{ vars.APNS_TOPIC }}
-
-  # The public demo, once production is out: no sign-in, the demo mailbox alone, a throwaway
-  # Mailroom per visitor. Only this repository has one, so a copy's deploy.yml never puts a public
-  # demo on its operator's account.
-  demo:
-    needs: production
-    if: github.repository == 'lostintangent/trail-mix'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    concurrency:
-      group: demo
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: canary
-
-      - name: Install
-        run: bun install --frozen-lockfile
-
-      - name: Build
-        run: bun run build:demo
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-
-      # A new visitor opens the demo mailbox and can't add a real account. The check is a visitor,
-      # so it takes one of the day's places, and on a day the demo is already full it can only say so.
-      - name: Deploy
-        uses: ./.github/actions/deploy-worker
-        with:
-          config: dist-demo/server/wrangler.json
-          check: tests/e2e/demo-check.ts
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
   preview:
     needs: settings

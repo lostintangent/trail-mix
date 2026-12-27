@@ -13,7 +13,7 @@ import {
 const BENCH_INBOX = 50_000;
 const CREATED_AT = '2026-11-09T12:00:00.000Z';
 
-/** The public demo's mailbox, as `wrangler.jsonc` sizes it: Work's Inbox is a tenth of Personal's. */
+/** A demo mailbox of 200 messages, as a reader might scroll through whole: Work's is a tenth. */
 const DEMO_INBOX = { personal: 200, work: 20 };
 
 /** Every message of a bench-sized mailbox, newest first. */
@@ -54,7 +54,7 @@ test('each pull request and issue has its own number and its own thread, and new
   }
 });
 
-test('no two rows of the public demo share a subject and how their preview opens', () => {
+test('no two rows of a 200-message demo mailbox share a subject and how their preview opens', () => {
   // Every list's rows are conversations, each shown by its latest message, so every row any list
   // could show is here: across both accounts, as the unified views mix them.
   const folders = (['personal', 'work'] as const).flatMap((account) =>

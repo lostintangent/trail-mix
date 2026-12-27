@@ -11,7 +11,7 @@ import {
 } from 'playwright';
 import { classesOf } from '../../src/shared/build/astryxStyles.ts';
 import { mailIsIn } from '../mailIsIn.ts';
-import { BUILDS, startPreview, type Build, type Preview } from './preview.ts';
+import { BUILT, startPreview, type Preview } from './preview.ts';
 
 /** The built app and a browser, shared by one suite's tests. */
 export type Suite = {
@@ -64,15 +64,12 @@ export function suite({
   vars = {},
   env = {},
   engine = chromium,
-  build = BUILDS.app,
   scale = 1,
 }: {
   vars?: Record<string, string>;
   /** Added to the app's environment, as `startPreview` takes it. */
   env?: Record<string, string>;
   engine?: BrowserType;
-  /** Which build to serve, as `startPreview` takes it. */
-  build?: Build;
   /** The device scale factor of every context, for screenshots as sharp as a laptop's screen. */
   scale?: number;
 } = {}): Suite {
@@ -101,14 +98,14 @@ export function suite({
 
   beforeAll(async () => {
     mkdirSync(RESULTS, { recursive: true });
-    preview = await startPreview(vars, env, build);
-    pruned = prunedFrom(build);
+    preview = await startPreview(vars, env);
+    pruned = prunedFrom();
   }, 60_000);
 
   beforeEach(async () => {
     if (!preview || (await answers(preview.url))) return;
     await preview.stop();
-    preview = await startPreview(vars, env, build);
+    preview = await startPreview(vars, env);
   }, 60_000);
 
   afterEach(async () => {
@@ -244,15 +241,15 @@ const reportingClasses = import(join(import.meta.dir, 'landed.ts')).then(
 );
 
 /**
- * The classes that a rule in Astryx's whole stylesheet needs and no rule in the stylesheets of
- * `build` names, which it pruned as no Astryx code the app imports names them. A class named only
+ * The classes that a rule in Astryx's whole stylesheet needs and no rule in the build's stylesheets
+ * names, which it pruned as no Astryx code the app imports names them. A class named only
  * inside `:where()` and the like, such as StyleX's marker, prunes nothing, so it isn't one.
  */
-function prunedFrom(build: Build): Set<string> {
+function prunedFrom(): Set<string> {
   const { required } = classesOf(
     readFileSync(join(ROOT, 'node_modules/@astryxdesign/core/dist/astryx.css'), 'utf8'),
   );
-  const assets = join(ROOT, build.directory, 'client/assets');
+  const assets = join(ROOT, BUILT, 'client/assets');
   const kept = new Set(
     readdirSync(assets)
       .filter((file) => file.endsWith('.css'))

@@ -6,12 +6,11 @@ import { join } from 'node:path';
 
 /**
  * Deploys a built Worker. The Deploy to Cloudflare button's builds run it as `bun run deploy`, so
- * do the workflows of production, the demo and the push relay, and so can anyone with a clone
- * signed in with `wrangler login`. It runs under Node, as Wrangler does. `--config` names the
- * build, which is `dist/server/wrangler.json` unless given. `--secret NAME` passes the
- * environment's `NAME` on to the Worker as a secret when it is set, as the relay's APNs key goes,
- * and leaves the Worker the one it holds when it isn't. Every other argument goes on to `wrangler
- * deploy`.
+ * do the workflows of production and the push relay, and so can anyone with a clone signed in with
+ * `wrangler login`. It runs under Node, as Wrangler does. `--config` names the build, which is
+ * `dist/server/wrangler.json` unless given. `--secret NAME` passes the environment's `NAME` on to
+ * the Worker as a secret when it is set, as the relay's APNs key goes, and leaves the Worker the
+ * one it holds when it isn't. Every other argument goes on to `wrangler deploy`.
  *
  * Before deploying, it makes what a deployment needs and nobody should have to type: the R2
  * buckets the Worker binds, and the secrets it uses.
@@ -19,8 +18,6 @@ import { join } from 'node:path';
  *   Worker that has never been deployed. A deployed Worker without one stops the deploy, since a
  *   new key would leave every password it stored unreadable. The old key has to be restored.
  * - `PUSH_KEY`, the P-256 key that signs notifications, is made whenever the Worker has none.
- * - `VISITOR_KEY`, which signs the public demo's visitor cookies, is made whenever the demo has
- *   none. The demo stores no password and sends no notification, so it gets neither of the others.
  * - The push relay keeps no Mailroom, so it gets none of them.
  *
  * It names the commit. A deploy adds to the Worker's secrets and removes none, and it never prints
@@ -28,7 +25,7 @@ import { join } from 'node:path';
  */
 
 /** The secrets a deployment makes for itself. */
-type MadeSecret = 'CREDENTIALS_KEY' | 'PUSH_KEY' | 'VISITOR_KEY';
+type MadeSecret = 'CREDENTIALS_KEY' | 'PUSH_KEY';
 
 /** A built Worker's configuration, as much of it as a deploy reads. */
 type Built = {
@@ -37,13 +34,9 @@ type Built = {
   durable_objects?: { bindings?: { class_name: string }[] };
 };
 
-/**
- * The secrets a Worker uses, by what it binds: the demo's where it keeps the visitor gate, a
- * deployment's own where it keeps Mailrooms, and none otherwise.
- */
+/** The secrets a Worker uses, by what it binds: a deployment's own where it keeps Mailrooms. */
 export function secretsUsedBy(built: Built): MadeSecret[] {
   const classes = new Set(built.durable_objects?.bindings?.map((b) => b.class_name));
-  if (classes.has('VisitorGate')) return ['VISITOR_KEY'];
   return classes.has('Mailroom') ? ['CREDENTIALS_KEY', 'PUSH_KEY'] : [];
 }
 

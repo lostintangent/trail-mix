@@ -19,9 +19,9 @@ import { isDemoVerified } from './pictures.ts';
  * newest first and repeated back in time until the Inbox holds as many messages as asked. The
  * newest cycle is the one the prototypes show: unread mail, a flagged message, attachments, GitHub
  * mail about a repository in each account, a newsletter, long threads, Sent replies and drafts, one
- * of them to a host that turns its first try away. Older cycles vary who writes and what they say, by lists of different
- * lengths, so no two rows of the public demo share a subject and how their preview opens, and most
- * of their mail is read.
+ * of them to a host that turns its first try away. Older cycles vary who writes and what they say,
+ * by lists of different lengths, so no two rows of a 200-message mailbox share a subject and how
+ * their preview opens, and most of their mail is read.
  *
  * A message is a pure function of its account, the mailbox's size, its creation time and its UID,
  * so no message exists until it is read, and the same inputs always give the same bytes.

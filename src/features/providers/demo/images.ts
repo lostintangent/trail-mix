@@ -3,7 +3,7 @@ import { KERNEL_MARK } from './pictures.ts';
 
 /**
  * Kernel Weekly's pictures: the masthead of the demo's newsletter and a figure for each of its
- * articles. A deployment of the demo mailbox serves them in place of the image proxy, so a visitor
+ * articles. A deployment of the demo mailbox serves them in place of the image proxy, so a member
  * who shows the newsletter's images sees real pictures and no request leaves Cloudflare. Each is an
  * SVG drawn from shapes and the newsletter's name, with nothing that runs or reaches outside
  * itself, and an address always draws the same picture. Any other address, the open pixel's

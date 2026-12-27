@@ -16,12 +16,10 @@ declare namespace Cloudflare {
     /** The one development member, set only in the local `.dev.vars` file. */
     DEV_MEMBER?: string;
     /**
-     * The key the public demo signs each visitor's cookie with, a secret only the demo holds. Its
-     * presence also tells a visitor's Mailroom, which holds only the demo mailbox, to check mail only
-     * while they have it open, since nothing reaches the demo mailbox from outside, and to keep both
-     * demo accounts, since filling one again writes thousands of rows.
+     * Gives every new Mailroom the demo mailbox, with this many messages in Personal's Inbox, as
+     * development, tests and previews do.
      */
-    VISITOR_KEY?: string;
+    DEMO_MAILBOX?: string;
     /** Fixes the demo accounts' creation time, an ISO 8601 instant, so their dates never move. */
     DEMO_MAILBOX_AT?: string;
     /**

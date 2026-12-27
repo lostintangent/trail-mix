@@ -5,7 +5,6 @@
     "tests/e2e/address.e2e.ts": 21300,
     "tests/e2e/calls.e2e.ts": 2900,
     "tests/e2e/composer.e2e.ts": 42300,
-    "tests/e2e/demo.e2e.ts": 13700,
     "tests/e2e/drafts.e2e.ts": 47000,
     "tests/e2e/folders.e2e.ts": 16000,
     "tests/e2e/github.e2e.ts": 10100,

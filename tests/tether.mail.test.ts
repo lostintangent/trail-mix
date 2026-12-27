@@ -30,10 +30,7 @@ const RUNNER = `
 
 test('a Worker and a preview end soon after the process that started them is killed', async () => {
   // What the preview's `stop` puts back in the checkout, which a killed runner can't.
-  const restore = keeping([
-    join(ROOT, 'dist/server/.dev.vars'),
-    join(ROOT, '.wrangler/deploy/config.json'),
-  ]);
+  const restore = keeping([join(ROOT, 'dist/server/.dev.vars')]);
   const runner = Bun.spawn([process.execPath, '--eval', RUNNER], {
     cwd: ROOT,
     stdout: 'pipe',

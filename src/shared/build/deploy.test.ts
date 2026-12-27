@@ -42,16 +42,6 @@ describe('the secrets a deploy makes', () => {
     expect(() => secretsToMake(found(true), production)).toThrow('Put the key it had back');
   });
 
-  test('for the public demo are its visitor key alone, which it may make again', () => {
-    const demo = secretsUsedBy({
-      name: 'trail-mix-demo',
-      durable_objects: { bindings: [{ class_name: 'Mailroom' }, { class_name: 'VisitorGate' }] },
-    });
-    expect(demo).toEqual(['VISITOR_KEY']);
-    expect(secretsToMake(found(true), demo)).toEqual(['VISITOR_KEY']);
-    expect(secretsToMake(found(true, 'VISITOR_KEY'), demo)).toEqual([]);
-  });
-
   test('for the push relay are none, since it keeps no Mailroom', () => {
     expect(secretsUsedBy({ name: 'trail-mix-relay' })).toEqual([]);
   });
@@ -61,7 +51,6 @@ describe('the secrets a deploy makes', () => {
     expect(key.length).toBeGreaterThanOrEqual(32);
     expect(key).not.toBe(again);
 
-    expect(mint('VISITOR_KEY').length).toBeGreaterThanOrEqual(32);
     const pem = mint('PUSH_KEY');
     expect(pem).toStartWith('-----BEGIN PRIVATE KEY-----');
     expect(pem).not.toBe(mint('PUSH_KEY'));
@@ -223,11 +212,9 @@ describe('a deploy', () => {
     const dir = mkdtempSync(join(folder, 'built-'));
     writeFileSync(
       join(dir, 'index.js'),
-      [
-        'export class Mailroom {}',
-        'export class VisitorGate {}',
-        'export default { fetch: () => new Response("ok") };',
-      ].join('\n'),
+      ['export class Mailroom {}', 'export default { fetch: () => new Response("ok") };'].join(
+        '\n',
+      ),
     );
     writeFileSync(
       join(dir, 'wrangler.json'),
@@ -314,17 +301,6 @@ describe('a deploy', () => {
     expect(asked.filter((request) => request.includes('/workers/scripts/'))).toEqual([
       'GET /workers/scripts/my-mail/deployments',
     ]);
-  }, 60_000);
-
-  test('of the public demo makes its visitor key, and no key for passwords', async () => {
-    await deploying({ 'trail-mix-demo': { deployments: 4, secrets: [] } }, 'trail-mix-demo', {
-      more: {
-        durable_objects: { bindings: [{ name: 'VISITORS', class_name: 'VisitorGate' }] },
-        migrations: [{ tag: 'v1', new_sqlite_classes: ['VisitorGate'] }],
-      },
-    });
-
-    expect(Object.keys(deploys[0]?.secrets ?? {})).toEqual(['VISITOR_KEY']);
   }, 60_000);
 
   test('of the push relay makes no key, and passes on the APNs key where the environment holds one', async () => {
