@@ -5,7 +5,6 @@ import {
   durationVars,
   fontWeightVars,
   spacingVars,
-  typeScaleVars,
 } from '@astryxdesign/core/theme/tokens.stylex';
 import * as stylex from '@stylexjs/stylex';
 import { MailPlus } from 'lucide-react';
@@ -46,7 +45,6 @@ export const Sidebar = memo(function Sidebar({
   search,
   settings,
   compose,
-  note,
   isBusy = false,
   editing,
   onEdited,
@@ -81,8 +79,6 @@ export const Sidebar = memo(function Sidebar({
    * sidebar has none, since its bar has Write.
    */
   compose?: ReactNode;
-  /** A quiet line above the foot, such as the public demo's naming itself. */
-  note?: string;
   /**
    * Whether what the tree shows is still on its way, as while the Mailroom checks the accounts,
    * which it says only to assistive technology, as `aria-busy`.
@@ -155,7 +151,6 @@ export const Sidebar = memo(function Sidebar({
             </div>
           )}
         </div>
-        {note && <p {...stylex.props(styles.note)}>{note}</p>}
         <div {...stylex.props(styles.footer)}>
           {/* Where the pinned gear lands, or the gear itself where the sidebar never folds. */}
           {canFold ? <span {...stylex.props(control.target)} /> : settings}
@@ -334,15 +329,6 @@ const styles = stylex.create({
     whiteSpace: 'nowrap',
     color: colorVars['--color-text-primary'],
     fontWeight: fontWeightVars['--font-weight-semibold'],
-  },
-  // Quiet, and wrapping rather than cut, since it says what this Trail Mix is. Clear of the tree's
-  // lines above, which scroll under its edge.
-  note: {
-    margin: 0,
-    paddingInline: spacingVars['--spacing-2'],
-    paddingBlock: spacingVars['--spacing-2'],
-    color: tm.textQuiet,
-    fontSize: typeScaleVars['--text-supporting-size'],
   },
   // It holds its own width rather than the sidebar's, so its icons sit where they'll stay from the
   // first frame of a fold, rather than sliding in as the sidebar narrows.

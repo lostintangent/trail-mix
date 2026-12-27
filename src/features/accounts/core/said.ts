@@ -50,7 +50,7 @@ function listed(names: readonly string[]): string {
 }
 
 /**
- * Whether this Trail Mix holds the demo mailbox, which only a preview or the public demo does, and
+ * Whether this Trail Mix holds the demo mailbox, which only a preview or development does, and
  * which never connects a real account. It shows in the accounts it already has.
  */
 export const isDemoOnly = (accounts: readonly Account[]) =>
@@ -59,14 +59,6 @@ export const isDemoOnly = (accounts: readonly Account[]) =>
 /** Why a deployment that holds the demo mailbox adds no account, as the page and the Mailroom say. */
 export const DEMO_SAID =
   'This Trail Mix serves only the demo mailbox, so it can’t connect an account of your own.';
-
-/** What the public demo says of itself, where a visitor might look to change what it holds. */
-export const VISITOR_SAID = {
-  invitation:
-    'This is Trail Mix’s demo, a sample mailbox that’s yours for a day. To read your own mail, deploy a Trail Mix of your own and add your accounts there.',
-  keeps: 'The demo keeps its two accounts.',
-  erases: 'The demo erases everything it holds for you a day after your last visit.',
-} as const;
 
 /**
  * Why a member can't sign in at a vendor here: the operator hasn't registered Trail Mix with it. The

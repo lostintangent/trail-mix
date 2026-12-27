@@ -13,7 +13,6 @@ import type { Account, AccountId } from '../../mail/core/index.ts';
 import { AddAccount } from './AddAccount.tsx';
 import { EditAccount } from './EditAccount.tsx';
 import { SignInAgain, vendorOf } from './SignInAgain.tsx';
-import { VISITOR_SAID } from '../core/said.ts';
 import { formStyles } from './formStyles.ts';
 
 /**
@@ -27,21 +26,17 @@ export type AccountPageOf =
  * Adding or editing an account, on the reader's sheet, where a phone slides to it on its track. An
  * account removed meanwhile, here or on another device, closes its page. Below an account's own
  * settings, set apart from them, lies the way to erase all of Trail Mix, where a member already
- * goes to take things away. A demo visitor can do neither, nor add an account, and is told why,
- * and how to have a Trail Mix of their own.
+ * goes to take things away.
  */
 export function AccountPage({
   page,
   accounts,
-  isVisitor,
   onClose,
   onRemove,
   onErase,
 }: {
   page: AccountPageOf;
   accounts: readonly Account[];
-  /** Whether this is a visitor's Mailroom on the public demo. */
-  isVisitor: boolean;
   onClose: () => void;
   onRemove: (account: Account) => void;
   /** Asks first, then erases everything Trail Mix holds for the member. */
@@ -68,15 +63,7 @@ export function AccountPage({
           account={editing}
           onDone={onClose}
           onRemove={() => onRemove(editing)}
-          keeps={isVisitor}
         />
-      ) : isVisitor ? (
-        <div {...stylex.props(styles.invitation)}>
-          <p {...stylex.props(styles.said)}>{VISITOR_SAID.invitation}</p>
-          <div>
-            <Button label="Back to the mail" variant="ghost" onClick={onClose} />
-          </div>
-        </div>
       ) : (
         <AddAccount accounts={accounts} onAdded={onClose} onCancel={onClose} />
       )}
@@ -86,15 +73,12 @@ export function AccountPage({
             All of Trail Mix
           </h2>
           <p id={`${eraseId}-about`} {...stylex.props(formStyles.quiet)}>
-            {isVisitor
-              ? VISITOR_SAID.erases
-              : 'Erase every account and everything Trail Mix holds for you, on every device.'}
+            Erase every account and everything Trail Mix holds for you, on every device.
           </p>
           <div>
             <Button
               label="Erase everything…"
               variant="ghost"
-              isDisabled={isVisitor}
               aria-describedby={`${eraseId}-about`}
               onClick={onErase}
             />
@@ -122,15 +106,5 @@ const styles = stylex.create({
     fontSize: typeScaleVars['--text-body-size'],
     fontWeight: fontWeightVars['--font-weight-semibold'],
     color: colorVars['--color-text-primary'],
-  },
-  invitation: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: spacingVars['--spacing-3'],
-  },
-  said: {
-    margin: 0,
-    fontSize: typeScaleVars['--text-body-size'],
-    lineHeight: typeScaleVars['--text-body-leading'],
   },
 });

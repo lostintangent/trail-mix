@@ -21,8 +21,8 @@ export const mailroom = Object.fromEntries(
  * Mailroom with 409, or the Worker with 400 for a call it couldn't read, 403 for one from another
  * origin or 401 for no sign-in at all. Nothing else says whether the call ran: no answer, one whose
  * body never came whole, a platform's error page, or the Worker's 503, which it answers when
- * Cloudflare failed the call in a way that may pass. A 429 asks to be asked again later, as the
- * demo's limit on changes does.
+ * Cloudflare failed the call in a way that may pass. A 429 asks to be asked again later, as a
+ * rate-limiting rule an operator sets in front of the Worker answers.
  */
 export type Unanswered = Error & { status?: number; isRefused?: boolean; isLapsed?: true };
 

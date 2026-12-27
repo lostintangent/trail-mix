@@ -1130,9 +1130,8 @@ describe('The Mailroom with the demo mailbox', () => {
     const eve = member('eve', () => worker);
     const device = eve.device();
     await device.opened;
-    const { cache, notified, visitor } = await eve.call<ThisDevice>('thisDevice');
+    const { cache, notified } = await eve.call<ThisDevice>('thisDevice');
     expect(notified).toBe(false);
-    expect(visitor).toBeUndefined();
     expect((await eve.call<ThisDevice>('thisDevice')).cache).toBe(cache);
     // An opened body is in the bucket, which the hint must not come before.
     await eve.until(async () => (await eve.page({ in: 'inbox' })).length > 0);
@@ -1181,7 +1180,7 @@ describe('The Mailroom with the demo mailbox', () => {
   test('a Mailroom left unopened for 30 days stops checking mail, and opening it picks up again', async () => {
     const gil = member('gil', () => worker);
     await gil.ready();
-    // Closed but lately opened, it checks every few minutes, unlike a demo visitor's.
+    // Closed but lately opened, it checks every few minutes.
     const checking = await gil.call<{ alarm: number }>('wakeNow');
     expect(checking.alarm - Date.now()).toBeGreaterThan(60_000);
     expect(checking.alarm - Date.now()).toBeLessThanOrEqual(5 * 60_000);
@@ -1328,66 +1327,6 @@ describe('The Mailroom with the demo mailbox', () => {
   }, 60_000);
 });
 
-describe('A visitor’s Mailroom on the public demo', () => {
-  let worker: LocalWorker;
-  beforeAll(async () => {
-    worker = await mailrooms({
-      // As many as the public demo holds, more than the first look reads of Personal's Inbox.
-      DEMO_MAILBOX: '200',
-      DEMO_MAILBOX_AT: AT,
-      VISITOR_KEY: 'a-demo-key-that-is-at-least-32-characters',
-      REST_AFTER_DAYS: '1',
-      ERASE_AFTER_DAYS: '1',
-    });
-  }, 120_000);
-  afterAll(() => worker?.stop());
-
-  test('a new visitor’s first look shows their Inbox, with no wait for the alarm to fill it', async () => {
-    const flo = member('flo', () => worker);
-    const first = await flo.call<Page>('conversations', { in: 'inbox' }, 0);
-    // More rows than a tall screen shows.
-    expect(first.items.length).toBeGreaterThan(PAGE_SIZE / 2);
-    await flo.ready();
-    // The page holds what it will once the Mailroom is full, the Work account's newest mail too,
-    // and the older mail that lands later fills it out.
-    const full = await flo.call<Page>('conversations', { in: 'inbox' }, 0);
-    const listed = new Set(full.items.map(({ id }) => id));
-    expect(first.items.filter(({ id }) => !listed.has(id))).toEqual([]);
-    expect(new Set(first.items.map(({ account }) => account)).size).toBe(2);
-  }, 30_000);
-
-  test('checks mail only while the visitor has it open, and otherwise sleeps until it erases itself', async () => {
-    const vi = member('vi', () => worker);
-    await vi.ready();
-    // Closed, a wake checks nothing, since nothing reaches the demo mailbox from outside.
-    const before = (await vi.call<Synced[]>('syncLog')).length;
-    const closed = await vi.call<{ steps: number; alarm: number; openedAt: number }>('wakeNow');
-    expect(closed.steps).toBe(0);
-    expect((await vi.call<Synced[]>('syncLog')).length).toBe(before);
-    expect(closed.alarm).toBe(closed.openedAt + DAY);
-
-    // Open, it watches again, and wakes within the minute.
-    const device = vi.device();
-    await device.opened;
-    const open = await vi.call<{ alarm: number }>('wakeNow');
-    expect(open.alarm - Date.now()).toBeLessThanOrEqual(60_000);
-    device.close();
-  }, 120_000);
-
-  test('says it’s a visitor’s, where a member’s Mailroom doesn’t', async () => {
-    expect((await member('vi', () => worker).call<ThisDevice>('thisDevice')).visitor).toBe(true);
-  }, 30_000);
-
-  test('keeps both demo accounts, since filling one again would write thousands of rows', async () => {
-    const vi = member('vi', () => worker);
-    const accounts = await vi.call<Account[]>('accounts');
-    const keeps = 'The demo keeps its two accounts';
-    await expect(vi.call('removeAccount', accounts[0]!.id)).rejects.toThrow(keeps);
-    await expect(vi.call('eraseEverything')).rejects.toThrow(keeps);
-    expect(await vi.call<Account[]>('accounts')).toEqual(accounts);
-  }, 60_000);
-});
-
 // A pull request's preview runs the Mailroom with the variables `wrangler.jsonc` gives previews,
 // and production with its own.
 describe('A pull request’s preview', () => {
@@ -1414,6 +1353,29 @@ describe('A pull request’s preview', () => {
     // Production's own variables never give it the demo mailbox, so it takes real accounts.
     expect(config.vars?.DEMO_MAILBOX).toBeUndefined();
   }, 120_000);
+});
+
+describe('A new demo Mailroom', () => {
+  let worker: LocalWorker;
+  beforeAll(async () => {
+    // More than the first look reads of Personal's Inbox.
+    worker = await mailrooms({ DEMO_MAILBOX: '200', DEMO_MAILBOX_AT: AT });
+  }, 120_000);
+  afterAll(() => worker?.stop());
+
+  test('its first look shows its Inbox, with no wait for the alarm to fill it', async () => {
+    const flo = member('flo', () => worker);
+    const first = await flo.call<Page>('conversations', { in: 'inbox' }, 0);
+    // More rows than a tall screen shows.
+    expect(first.items.length).toBeGreaterThan(PAGE_SIZE / 2);
+    await flo.ready();
+    // The page holds what it will once the Mailroom is full, the Work account's newest mail too,
+    // and the older mail that lands later fills it out.
+    const full = await flo.call<Page>('conversations', { in: 'inbox' }, 0);
+    const listed = new Set(full.items.map(({ id }) => id));
+    expect(first.items.filter(({ id }) => !listed.has(id))).toEqual([]);
+    expect(new Set(first.items.map(({ account }) => account)).size).toBe(2);
+  }, 30_000);
 });
 
 describe('The Outbox', () => {

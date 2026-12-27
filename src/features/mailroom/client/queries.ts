@@ -1,5 +1,4 @@
 import { queryOptions } from '@tanstack/react-query';
-import { asksAgain } from '../../../shared/query-client.ts';
 import {
   bundlePartsOf,
   sameFolder,
@@ -10,7 +9,7 @@ import {
   type View,
 } from '../../mail/core/index.ts';
 import type { PageAt } from './contract.ts';
-import { mailroom, type Unanswered } from './rpc.ts';
+import { mailroom } from './rpc.ts';
 
 /** What each query's snapshot is cached under. */
 export const keys = {
@@ -75,8 +74,6 @@ const STALE: Record<Exclude<Hint['changed'], 'everything'>, readonly Key[0][]> =
 export const accountsQuery = queryOptions({
   queryKey: keys.accounts,
   queryFn: () => mailroom.accounts(),
-  // The public demo answers 429 while it lets no more visitors in, which asking again won't change.
-  retry: (failures, error: Unanswered) => error.status !== 429 && asksAgain(failures, error),
 });
 
 /**

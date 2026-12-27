@@ -23,7 +23,6 @@ import {
   conversationQuery,
   conversationsQuery,
   MATCHES_LISTED,
-  thisDeviceQuery,
   useIsCaughtUp,
   useLapse,
 } from '../../mailroom/client/index.ts';
@@ -589,20 +588,17 @@ export function Workbench({
   const closeThread = useCallback(() => {
     if (!back({ bundle: latest.current.place.bundle })) setThreadIn(undefined);
   }, [back, setThreadIn, latest]);
-  // A demo visitor's Mailroom keeps its accounts, erases itself, and says so.
-  const isVisitor = useQuery(thisDeviceQuery).data?.visitor === true;
   const accountsCommands = useMemo(
     () =>
       accountCommands({
         accounts,
-        keeps: isVisitor,
         add: () => openPage({ as: 'add' }),
         edit: (account) => openPage({ as: 'edit', account: account.id }),
         remove: setRemoving,
         signIn: (account) => openPage({ as: 'edit', account: account.id, isSigningIn: true }),
         erase: () => setErasing(true),
       }),
-    [accounts, isVisitor, openPage],
+    [accounts, openPage],
   );
   // A send held because its account's sign-in lapsed offers signing in again from its row.
   const lapsed = useMemo(
@@ -906,7 +902,6 @@ export function Workbench({
                 search={isFieldInSidebar ? SIDEBAR_SEARCH_FIELD : undefined}
                 settings={SETTINGS_GEAR}
                 compose={isPhone ? undefined : NEW_MESSAGE}
-                note={isVisitor ? VISITORS_NOTE : undefined}
                 isBusy={isChecking}
               />
               <PanelEdge
@@ -1066,7 +1061,6 @@ export function Workbench({
                       <AccountPage
                         page={page}
                         accounts={accounts}
-                        isVisitor={isVisitor}
                         onClose={closePage}
                         onRemove={setRemoving}
                         onErase={() => setErasing(true)}
@@ -1117,9 +1111,6 @@ export function Workbench({
     </Commands>
   );
 }
-
-/** How the public demo names itself, under a visitor's accounts. */
-const VISITORS_NOTE = 'A sample mailbox, yours for a day.';
 
 const styles = stylex.create({
   desk: {

@@ -135,8 +135,8 @@ test('nothing else that leaves open whether the call ran, or asks to be asked la
   const answers = [
     // A platform's error page.
     new Response('<html>Bad gateway</html>', { status: 502 }),
-    // The demo's limit on changes.
-    new Response('Too many changes for now.', { status: 429 }),
+    // A rate-limiting rule in front of the Worker.
+    new Response('Too many requests.', { status: 429 }),
     // An answer whose body never came whole.
     new Response('{"items":', { status: 200 }),
   ];

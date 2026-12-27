@@ -59,7 +59,6 @@ function registry(isUnread: boolean): Command[] {
     ...viewCommands(accounts, folders, nothing),
     ...accountCommands({
       accounts,
-      keeps: true,
       add: nothing,
       edit: nothing,
       remove: nothing,

@@ -56,7 +56,6 @@ import {
   isWorthNoting,
   NOTIFYING_CHECKING_MS,
   scheduleOf,
-  windDownOf,
 } from '../core/idle.ts';
 import { verifiedSenders, type Picture } from '../core/avatars.ts';
 import { accountBook, connectedAccounts, demoSettings } from './accounts.ts';
@@ -78,9 +77,6 @@ import { report } from './report.ts';
 import { syncQueue, WAKE } from './sync.ts';
 import { oneClick } from './unsubscribe.ts';
 
-/** Why a visitor's Mailroom keeps what it holds. */
-const VISITORS_KEEP =
-  'The demo keeps its two accounts, and erases itself a day after your last visit.';
 /** Where the id that names what an installed app keeps is stored. */
 const CACHE_KEY = 'cache';
 /** The most conversations one wake makes rows of again, as an upgrade asks. */
@@ -103,13 +99,6 @@ export class Mailroom extends DurableObject implements Contract {
     this.env.DEMO_MAILBOX_AT,
     this.env.DEMO_HOST_FILES_SENT,
   );
-  /** How long unopened before it rests, and before it erases itself. */
-  private readonly windDown = windDownOf(this.env.REST_AFTER_DAYS, this.env.ERASE_AFTER_DAYS);
-  /**
-   * Whether this is a visitor's Mailroom on the public demo, which checks mail only while open and
-   * keeps its accounts.
-   */
-  private readonly isVisitors = Boolean(this.env.VISITOR_KEY) && this.demo !== undefined;
   protected readonly sql = durableSql(this.ctx.storage);
   /** The version storage was at when this instance woke, which is 0 for a new Mailroom. */
   private readonly found = upgrade(this.sql);
@@ -270,7 +259,7 @@ export class Mailroom extends DurableObject implements Contract {
     }
     // Nothing but an account sets the alarm, and one may never come, or have gone under a release
     // that left none set, so a Mailroom that holds none has it come by its erase.
-    if (this.book.all().length === 0) void this.wakeBy(erasesAt(this.openedAt, this.windDown));
+    if (this.book.all().length === 0) void this.wakeBy(erasesAt(this.openedAt));
   }
 
   /**
@@ -371,7 +360,6 @@ export class Mailroom extends DurableObject implements Contract {
       cache,
       ...(pushKey ? { pushKey } : {}),
       notified: asked !== undefined && this.notifying.isNotified(asked),
-      ...(this.isVisitors ? { visitor: true as const } : {}),
     };
   }
 
@@ -396,7 +384,6 @@ export class Mailroom extends DurableObject implements Contract {
   }
 
   async removeAccount(id: AccountId): Promise<void> {
-    if (this.isVisitors) throw new Error(VISITORS_KEEP);
     const account = input.accountOf(id);
     if (!this.book.get(account)) return;
     await this.disconnect(account);
@@ -438,7 +425,6 @@ export class Mailroom extends DurableObject implements Contract {
   }
 
   eraseEverything(): Promise<void> {
-    if (this.isVisitors) return Promise.reject(new Error(VISITORS_KEEP));
     return this.erase();
   }
 
@@ -604,7 +590,7 @@ export class Mailroom extends DurableObject implements Contract {
    * holds no account sleeps until its erase too, unless a sign-in is under way.
    */
   protected async wake(): Promise<number> {
-    const idleness = idlenessOf(this.openedAt, Date.now(), this.windDown);
+    const idleness = idlenessOf(this.openedAt, Date.now());
     if (idleness === 'erasing') {
       await this.erase();
       return 0;
@@ -614,18 +600,14 @@ export class Mailroom extends DurableObject implements Contract {
     const hasAccounts = this.book.all().length > 0;
     const open = this.devices() > 0;
     const now = Date.now();
-    const { pollAt, isCheckDue } = scheduleOf(
-      {
-        now,
-        hasAccounts,
-        isWatched: open,
-        isNotifying: this.notifying.isAnyNotified(),
-        isVisitors: this.isVisitors,
-        checkedAt: this.queue.checkedAt(),
-        openedAt: this.openedAt,
-      },
-      this.windDown,
-    );
+    const { pollAt, isCheckDue } = scheduleOf({
+      now,
+      hasAccounts,
+      isWatched: open,
+      isNotifying: this.notifying.isAnyNotified(),
+      checkedAt: this.queue.checkedAt(),
+      openedAt: this.openedAt,
+    });
     const sleep = () =>
       this.ctx.storage.setAlarm(
         alarmAt({
@@ -718,7 +700,7 @@ export class Mailroom extends DurableObject implements Contract {
   private noteOpened() {
     const now = Date.now();
     if (!isWorthNoting(this.openedAt, now)) return;
-    const wasResting = idlenessOf(this.openedAt, now, this.windDown) !== 'open';
+    const wasResting = idlenessOf(this.openedAt, now) !== 'open';
     this.writeOpened(now);
     if (wasResting) this.background(this.owe(() => this.queue.checkAll(this.book.all())));
   }

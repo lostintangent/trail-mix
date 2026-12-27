@@ -10,36 +10,9 @@
 
 const DAY_MS = 24 * 60 * 60_000;
 
-/** How long unopened before a Mailroom rests, and before it erases itself. */
-type WindDown = { restsAfterMs: number; erasesAfterMs: number };
-
-/** A member's Mailroom rests after 30 days unopened, and erases itself after 90. */
-export const MEMBER_WIND_DOWN: WindDown = {
-  restsAfterMs: 30 * DAY_MS,
-  erasesAfterMs: 90 * DAY_MS,
-};
-
-/**
- * The wind-down a deployment sets in whole days, such as the public demo's, which erases each
- * visitor's Mailroom after a day. Either one left unset is a member's.
- */
-export function windDownOf(restDays?: string, eraseDays?: string): WindDown {
-  const days = (name: string, value: string | undefined, otherwise: number) => {
-    if (value === undefined || value === '') return otherwise;
-    if (!/^[1-9]\d{0,4}$/.test(value)) {
-      throw new Error(`${name} must be a whole number of days, not ${JSON.stringify(value)}.`);
-    }
-    return Number(value) * DAY_MS;
-  };
-  const windDown = {
-    restsAfterMs: days('REST_AFTER_DAYS', restDays, MEMBER_WIND_DOWN.restsAfterMs),
-    erasesAfterMs: days('ERASE_AFTER_DAYS', eraseDays, MEMBER_WIND_DOWN.erasesAfterMs),
-  };
-  if (windDown.restsAfterMs > windDown.erasesAfterMs) {
-    throw new Error('REST_AFTER_DAYS can be no more than ERASE_AFTER_DAYS.');
-  }
-  return windDown;
-}
+/** A Mailroom rests after 30 days unopened, and erases itself after 90. */
+const RESTS_AFTER_MS = 30 * DAY_MS;
+const ERASES_AFTER_MS = 90 * DAY_MS;
 
 /**
  * How often an opening is written down. Days decide what happens, so an hour is close enough, and
@@ -50,15 +23,15 @@ const NOTED_EVERY_MS = 60 * 60_000;
 /** Where a Mailroom stands, by how long since it was last opened. */
 type Idleness = 'open' | 'resting' | 'erasing';
 
-export function idlenessOf(openedAt: number, now: number, windDown: WindDown): Idleness {
+export function idlenessOf(openedAt: number, now: number): Idleness {
   const unopened = now - openedAt;
-  if (unopened >= windDown.erasesAfterMs) return 'erasing';
-  if (unopened >= windDown.restsAfterMs) return 'resting';
+  if (unopened >= ERASES_AFTER_MS) return 'erasing';
+  if (unopened >= RESTS_AFTER_MS) return 'resting';
   return 'open';
 }
 
 /** When a resting Mailroom next needs to wake on its own: to erase itself. */
-export const erasesAt = (openedAt: number, windDown: WindDown) => openedAt + windDown.erasesAfterMs;
+export const erasesAt = (openedAt: number) => openedAt + ERASES_AFTER_MS;
 
 /** Whether an opening at `now` is worth writing down, given the one written last. */
 export const isWorthNoting = (openedAt: number, now: number) => now - openedAt >= NOTED_EVERY_MS;
@@ -90,8 +63,6 @@ export type Waking = {
   isWatched: boolean;
   /** Whether any device is notified of new Inbox mail. */
   isNotifying: boolean;
-  /** Whether it is a visitor's to the public demo. */
-  isVisitors: boolean;
   /** When every account was last checked, or 0 before the first check. */
   checkedAt: number;
   openedAt: number;
@@ -99,19 +70,19 @@ export type Waking = {
 
 /**
  * When the Mailroom next wakes by its own clock, and whether this wake checks every account. One
- * that holds no account or rests checks nothing, and sleeps until it erases itself. So does a
- * visitor's, unless they have it open or it is first filling, since nothing reaches the demo
- * mailbox from outside.
+ * that holds no account or rests checks nothing, and sleeps until it erases itself.
  */
-export function scheduleOf(
-  { now, hasAccounts, isWatched, isNotifying, isVisitors, checkedAt, openedAt }: Waking,
-  windDown: WindDown,
-): { pollAt: number; isCheckDue: boolean } {
-  const isChecking =
-    hasAccounts &&
-    idlenessOf(openedAt, now, windDown) === 'open' &&
-    (isWatched || !isVisitors || checkedAt === 0);
-  if (!isChecking) return { pollAt: erasesAt(openedAt, windDown), isCheckDue: false };
+export function scheduleOf({
+  now,
+  hasAccounts,
+  isWatched,
+  isNotifying,
+  checkedAt,
+  openedAt,
+}: Waking): { pollAt: number; isCheckDue: boolean } {
+  if (!hasAccounts || idlenessOf(openedAt, now) !== 'open') {
+    return { pollAt: erasesAt(openedAt), isCheckDue: false };
+  }
   const checkingMs = isNotifying ? NOTIFYING_CHECKING_MS : CHECKING_MS;
   return {
     pollAt: now + (isWatched ? WATCHING_MS : checkingMs),

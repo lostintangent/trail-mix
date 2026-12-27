@@ -74,12 +74,10 @@ export type Person = Address & { avatar?: string };
 /**
  * `cache` names what an installed app keeps of this Mailroom. A new Mailroom, as an erase leaves,
  * has a new one, so a device that kept the old one's drops what it kept. `pushKey` is the public key
- * a device subscribes to notifications with, absent where notifications are off, as on previews and
- * the demo. `notified` says whether the device at the endpoint asked about is notified. `visitor`
- * is set only on a visitor's Mailroom on the public demo, which keeps both demo accounts and erases
- * itself a day after it was last opened.
+ * a device subscribes to notifications with, absent where notifications are off, as on previews.
+ * `notified` says whether the device at the endpoint asked about is notified.
  */
-export type ThisDevice = { cache: string; pushKey?: string; notified: boolean; visitor?: true };
+export type ThisDevice = { cache: string; pushKey?: string; notified: boolean };
 
 /** `F` is a new file as the call carries it: a browser's `File`, or its bytes in the Mailroom. */
 export interface Commands<F = File> {

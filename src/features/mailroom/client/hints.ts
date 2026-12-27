@@ -9,7 +9,7 @@ import { isStale, type Key } from './queries.ts';
  * Keeps what's on screen current while Trail Mix is open, through one WebSocket per tab to the
  * member's Mailroom. Each hint makes stale the snapshots it names, and those on screen refetch.
  * Hints sent while the socket isn't open are lost, before it first opens as after it drops, so each
- * time it opens everything refetches. A new Mailroom, as a demo visitor's first query makes, can
+ * time it opens everything refetches. A new Mailroom, as a demo mailbox's first query makes, can
  * fill before the socket that page opened reaches it.
  *
  * A refetch waits `GATHER_MS` after a hint for the others its change sends, as a conversation in

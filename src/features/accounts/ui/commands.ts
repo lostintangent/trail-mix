@@ -14,12 +14,10 @@ export const isAccountCommand = ({ id }: Command, account: Account) =>
 /**
  * Adding an account, and editing or removing each one the member has. An account whose vendor wants
  * its member to sign in again offers that too. Erasing everything Trail Mix holds for the member
- * reaches beyond any one account, so no account's menu lists it. A demo visitor's Mailroom keeps its
- * accounts and erases itself, so there neither can be done.
+ * reaches beyond any one account, so no account's menu lists it.
  */
 export function accountCommands({
   accounts,
-  keeps,
   add,
   edit,
   remove,
@@ -27,7 +25,6 @@ export function accountCommands({
   erase,
 }: {
   accounts: readonly Account[];
-  keeps: boolean;
   add: () => void;
   edit: (account: Account) => void;
   remove: (account: Account) => void;
@@ -42,7 +39,6 @@ export function accountCommands({
       title: 'Erase everything Trail Mix holds for you',
       group,
       isDestructive: true,
-      isEnabled: !keeps,
       run: erase,
     },
     ...accounts.flatMap((account): Command[] => [
@@ -70,7 +66,6 @@ export function accountCommands({
         group,
         menuIcon: 'mailMinus',
         isDestructive: true,
-        isEnabled: !keeps,
         run: () => remove(account),
       },
     ]),
