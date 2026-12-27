@@ -5,6 +5,7 @@ import {
   type Account,
   type ConversationSummary,
   type Hint,
+  type SearchedList,
   type View,
 } from '../../src/features/mail/core/index.ts';
 import { PAGE_SIZE, type Page } from '../../src/features/mailroom/client/contract.ts';
@@ -23,7 +24,8 @@ import {
 /**
  * The Mailroom's budgets, as AGENTS.md sets them: the first sync of a 50,000-message folder from the
  * test mail server, with no batch over a second of CPU, and then a page of the unified Inbox, a
- * 50-message conversation and an address completion, read from that index.
+ * 50-message conversation, an address completion and a search's first letter, within a list or
+ * not, read from that index.
  *
  * The sync is the real one, on workerd, provider, fold and SQLite included. A device is open while
  * it runs, and the Mailroom hints that device once for each Inbox batch it folds. The CPU workerd
@@ -37,7 +39,11 @@ const BUDGET = {
   pageAnywhere: 10,
   conversation: 10,
   people: 10,
+  search: 20,
 };
+
+/** Every first letter of a search, each of which matches the most mail. */
+const FIRST_LETTERS = [...'abcdefghijklmnopqrstuvwxyz'];
 
 /**
  * What a member types into an address field, a keystroke at a time: every first letter, which
@@ -57,6 +63,9 @@ const READS = 200;
 
 /** How many times each typed address is asked. */
 const COMPLETIONS = 10;
+
+/** How many times each first letter of a search is asked. */
+const SEARCHES = 10;
 
 const INBOX = { in: 'inbox' } satisfies View;
 
@@ -200,6 +209,17 @@ async function reads(call: Call) {
     throw new Error(`The long conversation holds ${messages.length} messages.`);
   }
   const [account] = await call<Account[]>('accounts');
+  /** A search as its first letter is typed, within this list, or across every account. */
+  const firstLetter = async (name: string, within?: SearchedList) =>
+    measured(
+      `A search's first letter${name}, p95`,
+      await p95(
+        'conversations',
+        FIRST_LETTERS.map((text) => [{ in: 'search', text, ...(within && { within }) }]),
+        SEARCHES,
+      ),
+      BUDGET.search,
+    );
   return [
     measured(
       'A page of the unified Inbox, p95',
@@ -227,6 +247,14 @@ async function reads(call: Call) {
       ),
       BUDGET.people,
     ),
+    await firstLetter(''),
+    // Sent holds nothing, so every match is passed over, as in any small folder.
+    await firstLetter(' within Sent', {
+      in: 'folder',
+      folder: { account: account!.id, path: 'Sent' },
+    }),
+    await firstLetter(' within the unified Inbox', { in: 'inbox' }),
+    await firstLetter(' within Flagged', { in: 'flagged' }),
   ];
 }
 

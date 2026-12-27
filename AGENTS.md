@@ -288,6 +288,7 @@ Tests concentrate where a defect spreads.
 | Scrolling a 50,000-message folder                                                                     | 60 frames a second                                                                                      |
 | Moving through the list by key, or archiving                                                          | 50 milliseconds                                                                                         |
 | A page anywhere in the unified Inbox or a folder, a 50-message conversation, or an address completion | 10 milliseconds in the Mailroom                                                                         |
+| A search's page as it is typed, within a list or not                                                  | 20 milliseconds in the Mailroom                                                                         |
 | Search as you type                                                                                    | 100 milliseconds                                                                                        |
 | First sync of a 50,000-message folder                                                                 | 2 minutes, with no batch over 1 second of CPU                                                           |
 | Moving to a conversation with 300 KB of HTML                                                          | 200 milliseconds to show its start, its body sanitized ahead while idle, the rest once the member stays |
