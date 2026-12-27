@@ -408,18 +408,6 @@ true satisfies [Exclude<keyof Commands, CommandName>] extends [never] ? true : n
 export type Call<Name extends string> = { name: Name; args: unknown[] };
 
 /**
- * The call a browser sent, if it names a method on the given list. Anything else is refused before
- * it reaches the Mailroom. The Mailroom checks the arguments, as it does any input.
- */
-export function readCall<Name extends string>(names: readonly Name[], input: unknown): Call<Name> {
-  if (typeof input === 'object' && input !== null && 'name' in input && 'args' in input) {
-    const { name, args } = input;
-    if (isOneOf(names, name) && Array.isArray(args)) return { name, args };
-  }
-  throw new TypeError('That isn’t something a browser can ask its Mailroom.');
-}
-
-/**
  * A call's arguments as `POST /api/<call>` takes them. A call that carries files goes as form
  * data, its arguments in an `args` part and each file in a `file<n>` part, which they name by
  * `{ $file: n }`, so its bytes travel as they are. Any other call goes as a JSON array.
@@ -443,32 +431,27 @@ export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
 /**
  * The call a request to `/api/<name>` carries, as `sendable` sent it, with each file read into
- * bytes. As with `readCall`, nothing off the list gets through.
+ * bytes, if it names a method on the given list. Anything else is refused before it reaches the
+ * Mailroom, which checks the arguments as it does any input.
  */
 export async function receivedCall<Name extends string>(
   names: readonly Name[],
   name: string,
   request: Request,
 ): Promise<Call<Name>> {
-  if (!request.headers.get('Content-Type')?.startsWith('multipart/form-data')) {
-    return readCall(names, { name, args: (await request.json()) as unknown });
+  const form = request.headers.get('Content-Type')?.startsWith('multipart/form-data')
+    ? await request.formData()
+    : undefined;
+  const sent = form?.get('args');
+  const args: unknown = form
+    ? typeof sent === 'string'
+      ? JSON.parse(sent)
+      : null
+    : await request.json();
+  if (!isOneOf(names, name) || !Array.isArray(args)) {
+    throw new TypeError('That isn’t something a browser can ask its Mailroom.');
   }
-  const form = await request.formData();
-  const args = form.get('args');
-  return withFiles(
-    readCall(names, {
-      name,
-      args: typeof args === 'string' ? (JSON.parse(args) as unknown) : null,
-    }),
-    form,
-  );
-}
-
-/** A call with each file its arguments name by `{ $file: n }` read into bytes from `file<n>`. */
-async function withFiles<Name extends string>(
-  call: Call<Name>,
-  form: FormData,
-): Promise<Call<Name>> {
+  if (!form) return { name, args };
   const files = new Map<number, FileBytes>();
   let total = 0;
   for (const [key, value] of form) {
@@ -481,6 +464,7 @@ async function withFiles<Name extends string>(
     const content = new Uint8Array(await value.arrayBuffer());
     files.set(Number(n), { name: value.name, type: value.type, content });
   }
+  // Each file the arguments name by `{ $file: n }`, read from `file<n>`.
   const filled = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(filled);
     if (typeof value !== 'object' || value === null) return value;
@@ -491,7 +475,7 @@ async function withFiles<Name extends string>(
     }
     return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, filled(inner)]));
   };
-  return { name: call.name, args: call.args.map(filled) };
+  return { name, args: args.map(filled) };
 }
 
 /** Whether a value is one of a list of names, such as the queries or the commands. */

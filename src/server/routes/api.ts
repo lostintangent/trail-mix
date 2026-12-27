@@ -8,7 +8,6 @@ import {
   COMMANDS,
   QUERIES,
   isOneOf,
-  readCall,
   receivedCall,
 } from '../../features/mailroom/client/contract.ts';
 
@@ -24,51 +23,36 @@ import {
  * text, and asking again changes neither. 503 says Cloudflare failed it, which leaves open whether
  * it ran.
  */
-export async function api(request: Request, called: ApiCall, asking: Asking): Promise<Response> {
+export async function api(
+  request: Request,
+  { name, isQuery }: ApiCall,
+  asking: Asking,
+): Promise<Response> {
   if (request.method !== 'POST') return plain('A call is a POST.', 405, { Allow: 'POST' });
-  let answering: () => Promise<unknown>;
+  let answering: Promise<unknown>;
   try {
-    answering = await read(request, called, asking);
+    answering = isQuery
+      ? ask(asking, await receivedCall(QUERIES, name, request))
+      : askCommand(asking, await receivedCall(COMMANDS, name, request));
   } catch (error) {
     return plain(reasonOf(error), 400);
   }
   try {
-    const answer = await answering();
+    const answer = await answering;
     return Response.json(answer ?? null, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     return plain(reasonOf(error), isCloudflareFailure(error) ? 503 : 409);
   }
 }
 
-/**
- * What a path under `/api/` calls: its name, and whether that names a query or a command. A name
- * that is neither reaches no Mailroom.
- */
-export type ApiCall = { name: string; kind: 'query' | 'command' | undefined };
+/** What a path under `/api/` calls: its name, and whether that names a query. */
+type ApiCall = { name: string; isQuery: boolean };
 
 /** The call a path names, or null for a path outside `/api/`. */
 export function readApiPath(pathname: string): ApiCall | null {
   if (!pathname.startsWith('/api/')) return null;
   const name = pathname.slice('/api/'.length);
-  const kind = isOneOf(QUERIES, name) ? 'query' : isOneOf(COMMANDS, name) ? 'command' : undefined;
-  return { name, kind };
-}
-
-/**
- * The call a request carries, checked as the asking of it, so nothing is asked of a call that
- * can't be read.
- */
-async function read(
-  request: Request,
-  { name, kind }: ApiCall,
-  asking: Asking,
-): Promise<() => Promise<unknown>> {
-  if (kind === 'query') {
-    const query = readCall(QUERIES, { name, args: await request.json() });
-    return () => ask(asking, query);
-  }
-  const command = await receivedCall(COMMANDS, name, request);
-  return () => askCommand(asking, command);
+  return { name, isQuery: isOneOf(QUERIES, name) };
 }
 
 const plain = (text: string, status: number, headers: Record<string, string> = {}) =>

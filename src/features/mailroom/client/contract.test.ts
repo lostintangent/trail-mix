@@ -1,49 +1,42 @@
 import { expect, test } from 'bun:test';
-import { COMMANDS, MAX_FILE_BYTES, QUERIES, readCall, receivedCall, sendable } from './contract.ts';
+import { COMMANDS, MAX_FILE_BYTES, QUERIES, receivedCall, sendable } from './contract.ts';
 
 /** A call as a client asks it of `/api/<name>`. */
 const asked = (name: string, body: string | FormData) =>
   new Request(`https://mail.example.com/api/${name}`, { method: 'POST', body });
 
-test('a query or command on the contract reaches the Mailroom with its arguments', () => {
+test('a query or command on the contract reaches the Mailroom with its arguments', async () => {
   const view = { in: 'inbox' };
 
-  expect(readCall(QUERIES, { name: 'conversations', args: [view] })).toEqual({
-    name: 'conversations',
-    args: [view],
-  });
-  expect(readCall(COMMANDS, { name: 'eraseEverything', args: [] })).toEqual({
+  expect(
+    await receivedCall(QUERIES, 'conversations', asked('conversations', JSON.stringify([view]))),
+  ).toEqual({ name: 'conversations', args: [view] });
+  expect(await receivedCall(COMMANDS, 'eraseEverything', asked('eraseEverything', '[]'))).toEqual({
     name: 'eraseEverything',
     args: [],
   });
 });
 
-test('nothing else a Durable Object answers can be called from a browser', () => {
+test('nothing else a Durable Object answers can be called from a browser', async () => {
   const outside = ['fetch', 'alarm', 'webSocketMessage', 'source', 'part', 'constructor'];
   const inherited = ['toString', '__proto__', 'hasOwnProperty'];
 
   for (const name of [...outside, ...inherited]) {
-    expect(() => readCall(QUERIES, { name, args: [] })).toThrow(TypeError);
-    expect(() => readCall(COMMANDS, { name, args: [] })).toThrow(TypeError);
+    await expect(receivedCall(QUERIES, name, asked(name, '[]'))).rejects.toThrow(TypeError);
+    await expect(receivedCall(COMMANDS, name, asked(name, '[]'))).rejects.toThrow(TypeError);
   }
 });
 
 // The demo counts no query as a change, so a command can't pass for one.
-test('a command can’t travel as a query', () => {
+test('a command can’t travel as a query', async () => {
   for (const name of COMMANDS) {
-    expect(() => readCall(QUERIES, { name, args: [] })).toThrow(TypeError);
+    await expect(receivedCall(QUERIES, name, asked(name, '[]'))).rejects.toThrow(TypeError);
   }
 });
 
-test('a call that isn’t a name and a list of arguments is refused', () => {
-  for (const input of [
-    null,
-    'accounts',
-    { name: 'accounts' },
-    { name: 'accounts', args: 'all' },
-    { name: ['accounts'], args: [] },
-  ]) {
-    expect(() => readCall(QUERIES, input)).toThrow(TypeError);
+test('a call whose arguments aren’t a list is refused', async () => {
+  for (const body of ['null', '"all"', '{"name":"accounts","args":[]}', 'all']) {
+    await expect(receivedCall(QUERIES, 'accounts', asked('accounts', body))).rejects.toThrow();
   }
 });
 

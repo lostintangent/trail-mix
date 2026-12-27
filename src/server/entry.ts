@@ -36,8 +36,7 @@ export default {
     const avatar = readAvatarPath(url.pathname);
     const called = readApiPath(url.pathname);
     // Everything but the page and remote images reaches the member's Mailroom, which may make one.
-    const reachesMailroom =
-      (message ?? avatar) !== null || called?.kind !== undefined || url.pathname === '/updates';
+    const reachesMailroom = (message ?? avatar ?? called) !== null || url.pathname === '/updates';
     const signed = await signIn(request, { reachesMailroom });
     if (signed instanceof Response) return signed;
     const { member, setCookie, isLetIn = true } = signed;
@@ -48,8 +47,7 @@ export default {
     ];
     const answer = (response: Response) =>
       finished(response, setCookie, [...timing, { name: 'worker', ms: performance.now() - begun }]);
-    const isQuery = called?.kind === 'query';
-    if (reachesMailroom && !(await isChangeAllowed(env.VISITOR_CHANGES, request, isQuery))) {
+    if (called && !called.isQuery && !(await isChangeAllowed(env.VISITOR_CHANGES, request))) {
       return answer(tooManyChanges());
     }
 
@@ -59,16 +57,17 @@ export default {
       if (!isLetIn) throw new Error('The demo’s gate hasn’t let this visitor in.');
       return env.MAILROOM.getByName(member);
     };
-    // How `/api` asks the Mailroom its queries and commands.
-    const asking = {
-      // Workers' RPC types widen tuples, such as a body's headers, to arrays, though each arrives
-      // as sent, so `/api` takes the stub as the contract says.
-      mailroom: mailroom as unknown as () => Mailroom,
-      timing,
-      received,
-      waitUntil: (work: Promise<unknown>) => ctx.waitUntil(work),
-    };
-    if (called) return answer(await api(request, called, asking));
+    if (called) {
+      const asking = {
+        // Workers' RPC types widen tuples, such as a body's headers, to arrays, though each
+        // arrives as sent, so `/api` takes the stub as the contract says.
+        mailroom: mailroom as unknown as () => Mailroom,
+        timing,
+        received,
+        waitUntil: (work: Promise<unknown>) => ctx.waitUntil(work),
+      };
+      return answer(await api(request, called, asking));
+    }
     if (url.pathname === '/updates') return answer(await updates(request, mailroom()));
     if (message) return answer(await serveMessageBytes(message, mailroom()));
     if (avatar) return answer(await serveAvatar(avatar, mailroom()));

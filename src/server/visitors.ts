@@ -58,18 +58,16 @@ export function ceilingOf(setting: string | undefined): number {
 }
 
 /**
- * Whether the demo takes another change from a request's network this minute. Each change writes to
- * a visitor's Mailroom, so a script holding one visitor's cookie can't write without end. A change
- * is a POST that asks a command. Queries only read, and aren't counted, though `/api` asks them as
- * POSTs too, which `isQuery` says. A deployment without the limit, as every one but the demo is,
- * takes every change.
+ * Whether the demo takes another change, a command asked of `/api`, from a request's network this
+ * minute. Each change writes to a visitor's Mailroom, so a script holding one visitor's cookie
+ * can't write without end. A deployment without the limit, as every one but the demo is, takes
+ * every change.
  */
 export async function isChangeAllowed(
   limit: RateLimit | undefined,
   request: Request,
-  isQuery = false,
 ): Promise<boolean> {
-  if (!limit || request.method !== 'POST' || isQuery) return true;
+  if (!limit) return true;
   const network = networkOf(request.headers.get('CF-Connecting-IP') ?? '');
   return (await limit.limit({ key: network })).success;
 }
