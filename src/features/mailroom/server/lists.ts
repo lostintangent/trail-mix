@@ -242,8 +242,12 @@ export function listsIn(sql: Sql) {
   };
 
   /**
-   * Whether a list holds at least half the mail, as its folders count it on the server. Flagged
-   * counts as holding little, since few conversations are flagged.
+   * Whether a list holds at least four fifths of the mail, as its folders count it on the server,
+   * so a search within it checks each match's message rather than gathering the list's. Passing
+   * over a match that way costs about four times what gathering a message does, so at four fifths
+   * the most either plan can be made to do costs about the same: passing over a fifth of the
+   * index, or gathering four fifths of it. Flagged counts as holding little, since few
+   * conversations are flagged.
    */
   function holdsMost(within: SearchedList): boolean {
     if (within.in === 'flagged') return false;
@@ -262,7 +266,7 @@ export function listsIn(sql: Sql) {
           : account === within.folder.account && path === within.folder.path;
       if (listed) held += total;
     }
-    return held * 2 >= all;
+    return held * 5 >= all * 4;
   }
 
   /**
@@ -298,9 +302,8 @@ export function listsIn(sql: Sql) {
  * first. A list that holds `most` of the mail checks each match's message, since few are passed
  * over before the list's newest fill the search. Any other gathers its messages once, as a set of
  * the full-text table's rowids, which are theirs, so passing over the many matches outside it costs
- * a pass over them, not a read of each one's message. Either way a search reads at most about half
- * the index beyond what it lists. The unary plus keeps that set from the full-text table, which
- * would otherwise look its rowids up one at a time.
+ * a pass over them, not a read of each one's message. The unary plus keeps that set from the
+ * full-text table, which would otherwise look its rowids up one at a time.
  */
 function scopeOf(
   within: SearchedList | undefined,
