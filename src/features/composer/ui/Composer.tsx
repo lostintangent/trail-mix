@@ -17,7 +17,7 @@ import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNo
 import { useMediaQuery } from '../../../shared/useMediaQuery.ts';
 import { media, tm } from '../../../app/theme/tokens.stylex.ts';
 import { refOf, type Account, type Message, type MessageRef } from '../../mail/core/index.ts';
-import { bodyQuery } from '../../mailroom/client/index.ts';
+import { bodyQuery, useLapse } from '../../mailroom/client/index.ts';
 import { useReach } from '../../offline/index.ts';
 import { isWritten } from '../core/completion.ts';
 import {
@@ -222,6 +222,7 @@ function Writer({
   };
   const isCoarse = useMediaQuery(media.coarse);
   const isOffline = useReach() !== 'online';
+  const isLapsed = useLapse() !== undefined && saveState === 'failed';
   const [linking, setLinking] = useState<LinkRange>();
   const band = useVisibleBand(isSheet);
 
@@ -242,7 +243,7 @@ function Writer({
         isSheet ? [styles.centered, styles.sheetStatus] : styles.grow,
       )}
     >
-      {(isOffline ? OFFLINE : SAVED[saveState]) || '\u00a0'}
+      {(isOffline ? OFFLINE : isLapsed ? LAPSED : SAVED[saveState]) || '\u00a0'}
     </span>
   );
   const writer = (
@@ -343,13 +344,14 @@ const SAVED: Record<SaveState, string> = {
   saving: 'Saving…',
   saved: 'Saved to Drafts',
   failed: 'Couldn’t save. Trying again…',
-  lapsed: 'Not saved yet. Sign in to save.',
 };
 /**
  * What the composer says with no network, whatever its save: Send and Send later wait, and what's
  * written saves once the network is back.
  */
 const OFFLINE = 'Offline. Send once you’re back.';
+/** What a failed save says while the sign-in has lapsed, which only signing in again ends. */
+const LAPSED = 'Not saved yet. Sign in to save.';
 
 const styles = stylex.create({
   // Above the on-screen keyboard, within what the page still shows, so the toolbar stays in reach.

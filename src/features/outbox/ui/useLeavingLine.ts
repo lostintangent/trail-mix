@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useCommands } from '../../commands/index.ts';
+import { useLapse } from '../../mailroom/client/index.ts';
 import type { Leaving } from '../core/leaving.ts';
 import { formatAhead } from '../core/later.ts';
 import { byStanding, isUndoable, type ByStanding, type Standing } from '../core/standing.ts';
@@ -26,19 +27,19 @@ export function useLeavingLine(leaving: Leaving): LeavingLine {
   const { standing, undoing, undo } = useSendStanding(leaving.id, leaving);
   const goToOutbox = useCommands().find((command) => command.id === 'go.outbox');
   const refused = typeof undoing === 'object' ? undoing.refused : undefined;
-  const { said, reason: why } = byStanding(SAID, standing);
+  const { said, reason: why } = byStanding(saidFor(useLapse() !== undefined), standing);
   const reason = [refused, why].filter(Boolean).join(' ') || undefined;
   const action: LeavingLine['action'] = isUndoable(standing)
     ? { label: 'Undo', run: undo, isBusy: undoing === 'asking' }
     : goToOutbox && (standing.is === 'failed' || standing.is === 'retrying')
       ? { label: 'Open Outbox', run: () => void goToOutbox.run(), isBusy: false }
       : undefined;
-  const told = useTold(standing, reason);
+  const told = useTold(standing, said, reason);
   return { standing, said, ...(reason && { reason }), ...(action && { action }), told };
 }
 
 /** What a line says for where its send stands, and why it hasn't gone, if it hasn't. */
-const SAID: ByStanding<{ said: string; reason?: string }> = {
+const saidFor = (isLapsed: boolean): ByStanding<{ said: string; reason?: string }> => ({
   counting: ({ seconds }) => ({ said: `Sending in ${seconds}s` }),
   scheduled: ({ at }) => ({ said: formatAhead(at) }),
   sending: () => ({ said: 'Sending…' }),
@@ -46,24 +47,24 @@ const SAID: ByStanding<{ said: string; reason?: string }> = {
   retrying: ({ error }) => ({ said: 'Not sent yet', reason: `${error} Trying again.` }),
   failed: ({ error }) => ({ said: 'Couldn’t send', reason: error }),
   undone: () => ({ said: 'Undone' }),
-  unreached: ({ error, isLapsed }) => ({
+  unreached: ({ error }) => ({
     said: 'Not sent yet',
     reason: isLapsed
       ? 'It sends once you’re signed in again.'
       : `Can’t reach Trail Mix. ${error} Trying again.`,
   }),
-};
+});
 
 /**
  * What a line announces, once for each change in where its send stands or why: a countdown as it
  * begins, rather than each second of it.
  */
-function useTold(standing: Standing, reason: string | undefined): string {
+function useTold(standing: Standing, said: string, reason: string | undefined): string {
   const key = `${standing.is}\u0000${reason ?? ''}`;
   const text =
     standing.is === 'counting'
       ? `Sending in ${standing.seconds} seconds.`
-      : [`${byStanding(SAID, standing).said}.`, reason].filter(Boolean).join(' ');
+      : [`${said}.`, reason].filter(Boolean).join(' ');
   const [told, setTold] = useState({ key, text });
   if (told.key !== key) setTold({ key, text });
   return told.text;

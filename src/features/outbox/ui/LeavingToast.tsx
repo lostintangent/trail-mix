@@ -24,7 +24,7 @@ import {
 import { useEffect, useEffectEvent } from 'react';
 import { tooltipOf, UNDO_COMMAND, useCommands } from '../../commands/index.ts';
 import type { Address } from '../../mail/core/index.ts';
-import { conversationQuery } from '../../mailroom/client/index.ts';
+import { conversationQuery, useLapse } from '../../mailroom/client/index.ts';
 import { formatAhead } from '../core/later.ts';
 import { GONE_MS, holdsCopy } from '../core/leaving.ts';
 import {
@@ -104,7 +104,7 @@ export default function LeavingToast({
 
   const who = briefly(outgoing?.to ?? to);
   const refused = typeof undoing === 'object' ? undoing.refused : undefined;
-  const { icon, text: status } = said(standing, who);
+  const { icon, text: status } = said(standing, who, useLapse() !== undefined);
   // A refused Undo stays said, as the send goes on to whatever it comes to.
   const text = refused ? `${refused} ${status}` : status;
   const action = isUndoable(standing) ? (
@@ -163,7 +163,7 @@ export default function LeavingToast({
 }
 
 /** What the toast says, and the icon beside it, for where the send stands. */
-export const said = (standing: Standing, who: string) =>
+export const said = (standing: Standing, who: string, isLapsed = false) =>
   byStanding<{ icon: LucideIcon; text: string }>(
     {
       counting: ({ seconds }) => ({ icon: Send, text: `Sending to ${who} in ${seconds}s` }),
@@ -176,7 +176,7 @@ export const said = (standing: Standing, who: string) =>
       }),
       failed: ({ error }) => ({ icon: CircleAlert, text: `Couldn’t send to ${who}. ${error}` }),
       undone: () => ({ icon: Undo2, text: `Undone. Nothing was sent to ${who}.` }),
-      unreached: ({ error, isLapsed }) =>
+      unreached: ({ error }) =>
         isLapsed
           ? { icon: LogIn, text: `Sending to ${who} once you’re signed in again.` }
           : {
