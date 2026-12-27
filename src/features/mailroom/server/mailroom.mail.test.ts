@@ -1358,7 +1358,8 @@ describe('A pull request’s preview', () => {
 describe('A new demo Mailroom', () => {
   let worker: LocalWorker;
   beforeAll(async () => {
-    // More than the first look reads of Personal's Inbox.
+    // More than the first look reads of Personal's Inbox, and few enough that no reply in Sent lifts
+    // an older conversation onto the first page once it lands, as some do at a preview's 2,000.
     worker = await mailrooms({ DEMO_MAILBOX: '200', DEMO_MAILBOX_AT: AT });
   }, 120_000);
   afterAll(() => worker?.stop());

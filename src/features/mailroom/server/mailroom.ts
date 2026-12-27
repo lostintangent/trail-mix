@@ -685,8 +685,8 @@ export class Mailroom extends DurableObject implements Contract {
   /**
    * A new demo Mailroom's first steps, which land before it answers anything: each account's
    * folders, then each Inbox's newest batch, which sync lands ahead of any other folder's. The
-   * unified Inbox's first page then holds conversations it will once the Mailroom is full, and
-   * the older mail that lands later fills it out.
+   * unified Inbox's first page then shows each Inbox's newest mail. Everything else lands after,
+   * and a reply in Sent can lift an older conversation onto that page, as a new reply would.
    */
   private async firstLook(): Promise<void> {
     this.queue.checkAll(this.book.all());
