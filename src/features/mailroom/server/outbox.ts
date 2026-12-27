@@ -20,11 +20,9 @@ import { WAKE } from './sync.ts';
  * stored before the next step reaches a mail server, so a wake cut short anywhere resumes from the
  * last change, and every change hints the member's devices.
  *
- * It keeps each press of Send it has taken for 90 days, with the send the press scheduled and what
- * came of it, so a press asked again answers as its first ask did, and an Undo that comes before a
- * press keeps it from ever being sent. A press sends only within a week of being pressed, so one
- * asked again later is refused, saying truthfully whether it went while its record would still be
- * kept. A send scheduled without a press is its own.
+ * It keeps each press of Send it has taken, with the send the press scheduled and what came of it,
+ * so a press asked again answers as its first ask did, and an Undo that comes before a press keeps
+ * it from ever being sent. A send scheduled without a press is its own.
  *
  * A Mailroom calls `recover` once as it starts, before anything else can begin a send, so a send it
  * finds mid-submit was cut short by the restart.
@@ -373,11 +371,9 @@ export function outboxCommands(ports: {
      * the Worker, and never further back than its own length.
      *
      * Send may carry the message's last save in place of a draft, which is filed first, so a
-     * device that closes once it has asked still sends. `press` names it, which the Outbox keeps
-     * for 90 days, so asking again answers as the first ask did: with the send, as it stands or as
-     * it went, or refused once it was undone. A press with no answer is refused a week after it
-     * was pressed, as `checkPress` says. A press a restart cut short may have filed its save, so
-     * its second ask looks for that draft first.
+     * device that closes once it has asked still sends. `press` names it, so asking again answers
+     * as the first ask did, and `checkPress` refuses one too old to send. A press a restart cut
+     * short may have filed its save, so its second ask looks for that draft first.
      */
     async send(
       sent: MessageRef | LastUpload,
