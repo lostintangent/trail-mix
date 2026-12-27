@@ -208,18 +208,24 @@ export function listsIn(sql: Sql) {
       const match = matchOf(text);
       if (!match) return { items: [], at: startOf(asked, size, () => undefined), total: 0 };
       const scope = scopeOf(within);
-      const newest = new Map<string, number>();
+      // Rowids order matches only by second, so each conversation keeps every match in the second
+      // of its newest, and the read goes on to the end of the second that brings the `most`th.
+      const matches = new Map<string, number[]>();
+      let last: number | undefined;
       for (const { rowid, conversation } of sql.each<{ rowid: number; conversation: string }>(
         `SELECT m.rowid, m.conversation FROM search JOIN messages m ON m.rowid = search.rowid
          WHERE search MATCH ? ${scope.sql} ORDER BY search.rowid DESC`,
         match,
         ...scope.params,
       )) {
-        if (newest.has(conversation)) continue;
-        newest.set(conversation, rowid);
-        if (newest.size === most) break;
+        const second = secondOf(rowid);
+        if (last !== undefined && second < last) break;
+        const held = matches.get(conversation);
+        if (!held) matches.set(conversation, [rowid]);
+        else if (secondOf(held[0]!) === second) held.push(rowid);
+        if (matches.size === most) last ??= second;
       }
-      const listed = byDate(newest);
+      const listed = newestFirst(matches).slice(0, most);
       const at = startOf(asked, size, (id) =>
         listed.findIndex(([conversation]) => conversation === id),
       );
@@ -231,42 +237,35 @@ export function listsIn(sql: Sql) {
         const [message] = sql.all<Row>(`SELECT ${COLUMNS} FROM messages WHERE rowid = ?`, rowid);
         return row && message ? [matchedRow(summaryIn(row), messageIn(message))] : [];
       });
-      return { items, at, total: newest.size };
+      return { items, at, total: listed.length };
     },
   };
 
   /**
-   * Conversations by their newest match, newest first by its date, and by id, highest first, where
-   * dates tie. Rowids order by the second a date names, so only matches in the same second read
-   * their dates.
+   * Each conversation by its newest match, newest first, and by id, highest first, where dates
+   * tie. Only matches that share a second read their dates.
    */
-  function byDate(newest: Map<string, number>): [string, number][] {
-    const seconds = new Map<number, number>();
-    for (const rowid of newest.values()) {
-      const second = Math.floor(rowid / SECOND);
-      seconds.set(second, (seconds.get(second) ?? 0) + 1);
-    }
-    const tied = [...newest.values()].filter(
-      (rowid) => seconds.get(Math.floor(rowid / SECOND))! > 1,
-    );
+  function newestFirst(matches: Map<string, number[]>): [string, number][] {
+    const tied = [...Map.groupBy([...matches.values()].flat(), secondOf).values()]
+      .filter((same) => same.length > 1)
+      .flat();
     const dates = new Map(
-      tied.length === 0
-        ? []
-        : sql
-            .all<{ rowid: number; date: string }>(
-              `SELECT rowid, json_extract(message, '$.date') AS date FROM messages
-               WHERE rowid IN (SELECT value FROM json_each(?))`,
-              JSON.stringify(tied),
-            )
-            .map(({ rowid, date }) => [rowid, date]),
+      sql
+        .all<{ rowid: number; date: string }>(
+          `SELECT rowid, json_extract(message, '$.date') AS date FROM messages
+           WHERE rowid IN (SELECT value FROM json_each(?))`,
+          JSON.stringify(tied),
+        )
+        .map(({ rowid, date }) => [rowid, date]),
     );
-    const dateOf = (rowid: number) => dates.get(rowid) ?? '';
-    return [...newest].sort(
-      ([a, aRowid], [b, bRowid]) =>
-        Math.floor(bRowid / SECOND) - Math.floor(aRowid / SECOND) ||
-        dateOf(bRowid).localeCompare(dateOf(aRowid)) ||
-        (a < b ? 1 : a > b ? -1 : 0),
-    );
+    const newer = (a: number, b: number) =>
+      secondOf(b) - secondOf(a) || descending(dates.get(a) ?? '', dates.get(b) ?? '');
+    return [...matches]
+      .map(([conversation, rowids]): [string, number] => [
+        conversation,
+        rowids.reduce((newest, rowid) => (newer(rowid, newest) < 0 ? rowid : newest)),
+      ])
+      .sort(([a, aRowid], [b, bRowid]) => newer(aRowid, bRowid) || descending(a, b));
   }
 }
 
@@ -304,6 +303,11 @@ function scopeOf(within: SearchedList | undefined): { sql: string; params: SqlVa
       };
   }
 }
+
+/** The second a rowid's date names. */
+const secondOf = (rowid: number) => Math.floor(rowid / SECOND);
+
+const descending = (a: string, b: string) => (a < b ? 1 : a > b ? -1 : 0);
 
 /** A search's row: its conversation, shown by the newest message in it that matched. */
 export function matchedRow(

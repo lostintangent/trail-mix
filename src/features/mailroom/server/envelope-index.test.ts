@@ -1196,9 +1196,34 @@ describe('search', () => {
     );
     const order = ['Kiwi late', 'Kiwi early', 'Kiwi d', 'Kiwi c'];
     expect(found(store, 'kiwi')).toEqual(order);
-    expect(
-      store.search({ text: 'kiwi', within: { in: 'inbox' } }).items.map(({ subject }) => subject),
-    ).toEqual(order);
+    // A search's limit falls where that order says, wherever it falls within a second.
+    for (const within of [undefined, { in: 'inbox' } as const]) {
+      for (const most of [1, 3]) {
+        const page = store.search({ text: 'kiwi', within }, 0, 50, most);
+        expect(page.items.map(({ subject }) => subject)).toEqual(order.slice(0, most));
+        expect(page.total).toBe(most);
+      }
+    }
+  });
+
+  test('a conversation shows its newest match in a second, whichever arrived first', () => {
+    const pie = envelope('Kiwi pie', { date: '2026-11-09T12:00:00.250Z' });
+    const reply = envelope('Re: Kiwi pie', {
+      references: [pie.messageId],
+      date: '2026-11-09T12:00:00.750Z',
+    });
+    for (const arriving of [
+      [pie, reply],
+      [reply, pie],
+    ]) {
+      const store = fresh();
+      store.fold(arrive(...arriving));
+      expect(
+        store
+          .search({ text: 'kiwi' })
+          .items.map(({ subject, date, count }) => [subject, date, count]),
+      ).toEqual([['Re: Kiwi pie', reply.date, 2]]);
+    }
   });
 
   test('a message re-flagged or re-linked keeps its place', () => {
