@@ -211,7 +211,10 @@ function useFitToContent(
         followsHeight = contentHeight() <= height;
         if (!followsHeight) element.style.height = `${Math.min(height, innerHeight)}px`;
       }
-      inner.style.width = scale < 1 ? `${Math.ceil(element.offsetWidth * scale)}px` : '';
+      // Scaled mail is exactly the reader's width, or wider only where the floor holds it wider.
+      // Its width scaled back can land a hair past the reader's, which rounds up to a pixel more.
+      inner.style.width =
+        scale < 1 ? `${Math.max(available, Math.ceil(natural * MIN_SCALE))}px` : '';
       inner.style.height = `${Math.ceil(element.offsetHeight * scale)}px`;
       fittedWidth = available;
       element.style.visibility = 'visible';

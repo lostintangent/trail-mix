@@ -332,6 +332,25 @@ for (const type of BROWSERS) {
         await page.close();
       });
 
+      test('scales wider mail to exactly the reader’s width, leaving no pixel to scroll sideways', async () => {
+        // 624 pixels wide on a phone, which 322 / 624 scales back to a hair over 322.
+        const statement =
+          real.find(({ name }) => name === 'fixed-width-statement.html')?.html ?? '';
+        const shown = async (width: number) => {
+          const page = await browser.newPage({ viewport: { width, height: 800 } });
+          await show(page, [{ html: statement, images: 'blocked' }]);
+          const seen = await page.locator('iframe').evaluate((frame: HTMLIFrameElement) => {
+            const reader = frame.parentElement?.parentElement as HTMLElement;
+            return { reader: reader.clientWidth, sheet: reader.scrollWidth };
+          });
+          await page.close();
+          return seen;
+        };
+        expect(await shown(322)).toEqual({ reader: 322, sheet: 322 });
+        // Below half its width, it stays at half size and scrolls.
+        expect(await shown(280)).toEqual({ reader: 280, sheet: 312 });
+      });
+
       test('breaks a run longer than any word, so it never widens a digest past the frame', async () => {
         const fitted = (page: Page) =>
           page.locator('iframe').evaluate((frame: HTMLIFrameElement) => {
