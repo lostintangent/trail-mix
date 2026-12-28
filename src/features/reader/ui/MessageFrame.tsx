@@ -12,7 +12,7 @@ import {
 } from 'react';
 import { useLatest } from '../../../shared/useLatest.ts';
 import { REST_MS } from '../core/rest.ts';
-import { frameDocument, type FrameLook } from '../core/frame.ts';
+import { frameDocument, markNarrow, type FrameLook } from '../core/frame.ts';
 import type { SafeMail } from '../core/sanitize.ts';
 import { MessageAccent } from './accent.ts';
 import { hearsListeners, returnFocusFrom } from './focus.ts';
@@ -166,7 +166,8 @@ const MIN_SCALE = 0.5;
  * Sizes the frame to the document it shows, and keeps it sized as images load or the reader's width
  * changes. Mail laid out wider than the reader is scaled down to fit, as a phone's mail app does.
  * The sizer around the frame takes the scaled size, since a transform alone leaves the layout as
- * wide as before.
+ * wide as before. The frame is narrow by the reader's width, not its own, so widening it to measure
+ * wider mail keeps the narrow rules that mail was measured under.
  *
  * Content sized by the frame itself would grow without end: a `100vh` block grows the frame that
  * grows it, and a `100%` table with padding is always wider than its frame. So the frame follows
@@ -193,6 +194,7 @@ function useFitToContent(
     const contentHeight = () => Math.ceil(root.getBoundingClientRect().height);
     const fit = () => {
       const available = container.clientWidth;
+      markNarrow(root, available);
       element.style.width = '';
       element.style.transform = '';
       let scale = 1;

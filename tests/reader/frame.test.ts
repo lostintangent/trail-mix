@@ -299,6 +299,39 @@ for (const type of BROWSERS) {
         await page.close();
       });
 
+      test('keeps a phone’s narrow rules while it widens the frame to scale wider mail', async () => {
+        // Set at 600 pixels that won't narrow, in a cell set 32 pixels in at each side.
+        const statement =
+          real.find(({ name }) => name === 'fixed-width-statement.html')?.html ?? '';
+        const fitted = (page: Page) =>
+          page.locator('iframe').evaluate((frame: HTMLIFrameElement) => {
+            const document = frame.contentDocument as Document;
+            return {
+              scale: Number(/scale\((.+)\)/.exec(frame.style.transform)?.[1] ?? 1),
+              overflows: document.documentElement.scrollWidth > frame.offsetWidth + 1,
+              inset: getComputedStyle(document.querySelector('td') as Element).paddingLeft,
+            };
+          });
+        // A phone measures it 600 pixels and both narrow insets wide, and scales it to fit.
+        const phone = { scale: 390 / (600 + 2 * NARROW_INSET), overflows: false, inset: '12px' };
+        const desktop = { scale: 1, overflows: false, inset: '32px' };
+        const page = await browser.newPage({ viewport: { width: 390, height: 800 } });
+        await show(page, [{ html: statement, images: 'blocked' }]);
+        expect(await fitted(page)).toEqual(phone);
+        // A Duo unfolding past 600 pixels, and folding again.
+        for (const [width, fits] of [
+          [768, desktop],
+          [390, phone],
+        ] as const) {
+          await page.setViewportSize({ width, height: 800 });
+          for (let frame = 0; frame < 3; frame++) {
+            await page.evaluate(() => new Promise(requestAnimationFrame));
+          }
+          expect({ width, ...(await fitted(page)) }).toEqual({ width, ...fits });
+        }
+        await page.close();
+      });
+
       test('breaks a run longer than any word, so it never widens a digest past the frame', async () => {
         const fitted = (page: Page) =>
           page.locator('iframe').evaluate((frame: HTMLIFrameElement) => {
@@ -629,6 +662,7 @@ const REAL: Record<string, { reply: string; quoted?: string }> = {
   },
   'dark-scheme.html': { reply: 'Permit 2026-0417 covers two nights' },
   'digest.html': { reply: 'Color Selection' },
+  'fixed-width-statement.html': { reply: 'Your December statement for the account ending 4821' },
   'forward.html': { reply: 'Park at the north lot' },
   'github-notification.html': { reply: 'Should a loop allow a short road walk' },
   'gmail-reply.html': {

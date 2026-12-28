@@ -3,7 +3,7 @@
  * content security policy that names exactly the images the sanitizer let through. The frame draws
  * the marks the sanitizer leaves on the markup: the quote that folds, text that takes the light
  * theme's ink, an image held back, the width a table is set at, a cell's wide inset, and a run of
- * text longer than any word.
+ * text longer than any word. Its host marks it narrow, as a phone's is, with `markNarrow`.
  */
 
 /** How the frame looks: values resolved from the reader's theme, never from the message. */
@@ -81,6 +81,21 @@ export const NARROW_INSET = 12;
 /** Marks an element holding a run of text longer than any word, which may break anywhere. */
 export const RUN = 'data-tm-run';
 
+/** The width in pixels desktop mail is set at, under which a frame's host shows it narrow. */
+const MAIL_WIDTH = 600;
+/** Marks a frame's root while its host shows it narrower than desktop mail. */
+const NARROW = 'data-tm-narrow';
+
+/**
+ * Tells a frame's document whether its host shows it narrower than desktop mail, from the width the
+ * host has for it, so the narrow rules hold while the host widens the frame to measure and scale
+ * mail wider still. A host calls it each time it fits the frame, before widening it. It changes
+ * nothing while that width stays on the same side of 600, or is 0, as a box not yet laid out is.
+ */
+export function markNarrow(root: Element, available: number): void {
+  if (available > 0) root.toggleAttribute(NARROW, available < MAIL_WIDTH);
+}
+
 /**
  * An image URL as a content security policy source: its scheme, host and path, so a web URL and a
  * handle of a client's own scheme, such as the iPhone app's `cid://mail/0`, are named alike. One
@@ -106,16 +121,18 @@ function frameStyle(look: FrameLook): string {
       ? `a{color:light-dark(${value(look.lightLink)},${value(look.link)})}
 :where([${INK}]){color:${value(look.lightInk)}}`
       : `a{color:${value(look.link)}}`;
-  // A frame narrower than the 600 pixels desktop mail is set at, as a phone's is, gives its text the
-  // width desktop tables spend around it, so it wraps at full size rather than the message scaling
-  // down. The mail's own rules still win. The inset is fixed, since one that grew with the frame
-  // would grow as the reader widens the frame to measure wider mail. A wider frame keeps tables as
-  // sent, since `min()` also changes how a table sets the width of a cell it lies in.
-  const fit = `@media (max-width:599px){:where(table[style*="${WIDTH}:"]){width:min(100%,var(${WIDTH}))!important}
-:where(table:not([cellspacing],${SPACED})){border-spacing:0}
-:where(table:not([cellpadding],${SPACED})>*>tr>*){padding:0}
-:where([${INSET}~=left]){padding-left:${NARROW_INSET}px!important}
-:where([${INSET}~=right]){padding-right:${NARROW_INSET}px!important}}`;
+  // A frame its host shows narrower than the 600 pixels desktop mail is set at, as a phone's is,
+  // gives its text the width desktop tables spend around it, so it wraps at full size rather than
+  // the message scaling down. The mail's own rules still win. The host's width decides, not the
+  // frame's, so the rules hold while the host widens the frame to measure wider mail, and the inset
+  // is fixed, since one that grew with the frame would grow as it widens. A wider host shows tables
+  // as sent, since `min()` also changes how a table sets the width of a cell it lies in.
+  const narrow = `:root[${NARROW}]`;
+  const fit = `:where(${narrow} table[style*="${WIDTH}:"]){width:min(100%,var(${WIDTH}))!important}
+:where(${narrow} table:not([cellspacing],${SPACED})){border-spacing:0}
+:where(${narrow} table:not([cellpadding],${SPACED})>*>tr>*){padding:0}
+:where(${narrow} [${INSET}~=left]){padding-left:${NARROW_INSET}px!important}
+:where(${narrow} [${INSET}~=right]){padding-right:${NARROW_INSET}px!important}`;
   // Long text wraps rather than overflowing, and a run longer than any word, such as a bare URL,
   // breaks anywhere, so it never sets the width of the table it lies in. Words keep that width.
   return `:root{color-scheme:${look.colorScheme};background:${value(look.paper)};color:${value(look.ink)};font:${value(look.font)};overflow-wrap:break-word;-webkit-text-size-adjust:100%}

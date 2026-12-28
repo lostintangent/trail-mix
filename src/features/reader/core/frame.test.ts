@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { FIRST_PART, frameDocument, type FrameLook } from './frame.ts';
+import { FIRST_PART, frameDocument, markNarrow, type FrameLook } from './frame.ts';
 
 const look: FrameLook = {
   colorScheme: 'light',
@@ -48,4 +48,21 @@ test('long mail is cut past every style it sets, so its start shows styled as it
 test('long mail whose styles come late is written whole', () => {
   const html = `${paragraphs(FIRST_PART * 3)}<style>p { color: teal }</style><p>The end.</p>`;
   expect(frameDocument(mail(html), look).rest).toBe('');
+});
+
+test('a frame is narrow while its host is narrower than desktop mail, and stays so while it measures 0', () => {
+  // A root as the DOM has it, keeping a set of attributes.
+  const marks = new Set<string>();
+  const root = {
+    toggleAttribute: (name: string, force: boolean) => (
+      force ? marks.add(name) : marks.delete(name),
+      force
+    ),
+  } as unknown as Element;
+  const isNarrow = (available: number) => {
+    markNarrow(root, available);
+    return marks.size > 0;
+  };
+  // A host not yet laid out, a phone, one unfolding past 600, and folding again.
+  expect([0, 599, 0, 600, 0, 390].map(isNarrow)).toEqual([false, true, true, false, false, true]);
 });
