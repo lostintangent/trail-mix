@@ -299,6 +299,91 @@ for (const type of BROWSERS) {
         await page.close();
       });
 
+      test('breaks a run longer than any word, so it never widens a digest past the frame', async () => {
+        const fitted = (page: Page) =>
+          page.locator('iframe').evaluate((frame: HTMLIFrameElement) => {
+            const root = frame.contentDocument?.documentElement;
+            const thumbnail = frame.contentDocument?.querySelector('img[alt=Diagram]');
+            return {
+              scaled: frame.style.transform !== '',
+              overflows: (root?.scrollWidth ?? Infinity) > frame.offsetWidth + 1,
+              thumbnail:
+                (thumbnail?.getBoundingClientRect().right ?? Infinity) <= frame.offsetWidth,
+            };
+          });
+        const fits = { scaled: false, overflows: false, thumbnail: true };
+        // As sent, and with every table's spacing set to none.
+        for (const { name, html } of real.filter(({ name }) => name.startsWith('narrow-digest'))) {
+          for (const width of [280, 322, 366, 390, 600, 768]) {
+            const page = await browser.newPage({ viewport: { width, height: 800 } });
+            await show(page, [{ html, images: 'blocked' }]);
+            expect({ name, width, ...(await fitted(page)) }).toEqual({ name, width, ...fits });
+            // A phone unfolding past 600 pixels fits it again.
+            if (width === 390) {
+              await page.setViewportSize({ width: 768, height: 800 });
+              // The frame refits in the frame after it hears the resize, and again as its own
+              // document narrows.
+              for (let frame = 0; frame < 3; frame++) {
+                await page.evaluate(() => new Promise(requestAnimationFrame));
+              }
+              expect({ name, width: 768, ...(await fitted(page)) }).toEqual({
+                name,
+                width: 768,
+                ...fits,
+              });
+            }
+            await page.close();
+          }
+        }
+      }, 30_000);
+
+      test('reads a run across the inline elements it crosses, and keeps every word whole', async () => {
+        const run = 'HA'.repeat(10);
+        const unsubscribe = `<td>You are receiving this because you signed up for Trail Notes.</td>
+          <td><a href="https://example.com/u">Unsubscribe</a></td>`;
+        const page = await browser.newPage({ viewport: { width: 280, height: 800 } });
+        await show(page, [
+          {
+            html: `<table width="100%"><tr><td><a href="https://example.com/c"><b>${run}</b>${run}<span>${run}</span></a></td>${unsubscribe}</tr></table>`,
+            images: 'blocked',
+          },
+          // A run in a cell that holds a table leaves the table's words their width.
+          {
+            html: `<table width="100%"><tr><td>${run.repeat(4)}<table width="100%"><tr>${unsubscribe}</tr></table></td></tr></table>`,
+            images: 'blocked',
+          },
+        ]);
+        const shown = await page.locator('iframe').evaluateAll((frames: HTMLIFrameElement[]) =>
+          frames.map((frame) => {
+            const document = frame.contentDocument as Document;
+            const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+            const broken: string[] = [];
+            for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+              for (const word of (text as Text).data.matchAll(/\w+/g)) {
+                if (word[0].startsWith('HA')) continue;
+                const range = document.createRange();
+                range.setStart(text, word.index);
+                range.setEnd(text, word.index + word[0].length);
+                const lines = new Set(
+                  [...range.getClientRects()]
+                    .filter(({ width }) => width > 0)
+                    .map(({ top }) => Math.round(top)),
+                );
+                if (lines.size > 1) broken.push(word[0]);
+              }
+            }
+            return {
+              scaled: frame.style.transform !== '',
+              overflows: document.documentElement.scrollWidth > frame.offsetWidth + 1,
+              broken,
+            };
+          }),
+        );
+        expect(shown[0]).toEqual({ scaled: false, overflows: false, broken: [] });
+        expect(shown[1]?.broken).toEqual([]);
+        await page.close();
+      });
+
       test('stops growing when the message is sized by the frame itself', async () => {
         const tall = hostile.find(({ name }) => name === 'frame-height.html')?.html ?? '';
         const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
@@ -554,6 +639,8 @@ const REAL: Record<string, { reply: string; quoted?: string }> = {
   'navy-desk.html': { reply: 'A phone that moves from Wi-Fi' },
   'newsletter.html': { reply: 'The north ridge loop' },
   'light-only.html': { reply: 'Should two-digit years' },
+  'narrow-digest.html': { reply: 'This week: what QUIC changed' },
+  'narrow-digest-unspaced.html': { reply: 'This week: what QUIC changed' },
   'outlook-desktop-reply.html': {
     reply: 'Approved. Please go ahead',
     quoted: 'Can you approve purchase order',

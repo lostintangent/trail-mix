@@ -2,7 +2,8 @@
  * The document a message's frame shows: the sanitized markup on the reader's theme, under a
  * content security policy that names exactly the images the sanitizer let through. The frame draws
  * the marks the sanitizer leaves on the markup: the quote that folds, text that takes the light
- * theme's ink, an image held back, the width a table is set at, and a cell's wide inset.
+ * theme's ink, an image held back, the width a table is set at, a cell's wide inset, and a run of
+ * text longer than any word.
  */
 
 /** How the frame looks: values resolved from the reader's theme, never from the message. */
@@ -77,6 +78,8 @@ export const WIDTH = '--tm-width';
 export const INSET = 'data-tm-inset';
 /** The widest inset in pixels a cell keeps at either side in a narrow frame. */
 export const NARROW_INSET = 12;
+/** Marks an element holding a run of text longer than any word, which may break anywhere. */
+export const RUN = 'data-tm-run';
 
 /**
  * An image URL as a content security policy source: its scheme, host and path, so a web URL and a
@@ -113,8 +116,11 @@ function frameStyle(look: FrameLook): string {
 :where(table:not([cellpadding],${SPACED})>*>tr>*){padding:0}
 :where([${INSET}~=left]){padding-left:${NARROW_INSET}px!important}
 :where([${INSET}~=right]){padding-right:${NARROW_INSET}px!important}}`;
+  // Long text wraps rather than overflowing, and a run longer than any word, such as a bare URL,
+  // breaks anywhere, so it never sets the width of the table it lies in. Words keep that width.
   return `:root{color-scheme:${look.colorScheme};background:${value(look.paper)};color:${value(look.ink)};font:${value(look.font)};overflow-wrap:break-word;-webkit-text-size-adjust:100%}
 :root:not(#tm),body:not(#tm){height:auto!important;min-height:0!important}
+:where([${RUN}]){overflow-wrap:anywhere}
 body{margin:0}
 ${onKept}
 img{max-width:100%;height:auto}

@@ -2,7 +2,7 @@ import DOMPurify from 'dompurify';
 import { hexOf } from '../../../shared/color.ts';
 import { mailColors, type Adapted, type DarkPaper, type Paper } from './colors.ts';
 import { keepSafeRules, rewriteCssResources } from './css.ts';
-import { FOLD, HELD, INK, INSET, NARROW_INSET, WIDTH } from './frame.ts';
+import { FOLD, HELD, INK, INSET, NARROW_INSET, RUN, WIDTH } from './frame.ts';
 import { foldingQuote } from './quotes.ts';
 import { parseSrcset, rewriteSrcset } from './srcset.ts';
 import { isTrackingAddress, unseenImages } from './trackers.ts';
@@ -24,7 +24,7 @@ import { isTrackingAddress, unseenImages } from './trackers.ts';
  *   styles for a color scheme follow the theme's, as `colors.ts` describes. Text on a light color
  *   kept as sent is marked, or given a rule, to take the light theme's ink in the dark theme.
  * - A table's width in pixels and a cell's wide insets are marked, for a phone's frame to fit, as
- *   `frame.ts` writes.
+ *   `frame.ts` writes, and so is each run of text longer than any word, which may break anywhere.
  *
  * The frame is a second, independent wall: a sandbox without scripts or forms, and a content
  * security policy that names exactly the images this sanitizer let through, as `frame.ts` writes.
@@ -126,6 +126,8 @@ export function sanitizeMail(
   const held = new WeakSet<Element>();
   // Images from a pixel's address that keep the place they state, though nothing ever loads there.
   const copies = new WeakSet<Element>();
+  // Elements holding a run of text longer than any word.
+  const runs = new WeakSet<Element>();
   const lightInk = hexOf(dark.lightInk);
   // The frame has a doctype and the message's own document none, which would read a length with no
   // unit as pixels, so an element's own style is read in a document like the frame's.
@@ -176,6 +178,7 @@ export function sanitizeMail(
       mail.trackers.add(requested(first));
       picture.remove();
     }
+    for (const holder of longRuns(body)) runs.add(holder);
   });
 
   purify.addHook('uponSanitizeElement', (node, data) => {
@@ -269,6 +272,7 @@ export function sanitizeMail(
     const color = element.localName === 'font' ? element.getAttribute('color') : null;
     if (color !== null) adaptAttribute(element, 'color', color);
     if (inked.has(element)) element.setAttribute(INK, '');
+    if (runs.has(element)) element.setAttribute(RUN, '');
     if (element.localName === 'table') fitTable(element);
     if (element.localName === 'td' || element.localName === 'th') fitCell(element);
     // An image held back keeps its place, drawn quietly, unless a source of its own still loads.
@@ -339,6 +343,82 @@ function wrapBody(body: HTMLElement) {
   while (body.firstChild) wrapper.appendChild(body.firstChild);
   body.appendChild(wrapper);
 }
+
+/**
+ * The element holding each run of text with no break in it longer than any word, such as a bare URL
+ * or a headline with no spaces, read across the inline elements it crosses. One that also holds a
+ * table is left out, since a table inside would break its words anywhere too.
+ */
+function longRuns(body: HTMLElement): Element[] {
+  const holders: Element[] = [];
+  const walker = body.ownerDocument.createTreeWalker(
+    body,
+    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+  );
+  const hold = (first: Text, last: Text) => {
+    let holder = first.parentElement;
+    while (holder && !holder.contains(last)) holder = holder.parentElement;
+    if (holder && !holder.querySelector('table')) holders.push(holder);
+  };
+  // The run the text read so far ends in, which the next text may carry on.
+  let run: { first: Text; last: Text; length: number; block: Element | null } | null = null;
+  const end = () => {
+    if (run && run.length > LONGEST_WORD) hold(run.first, run.last);
+    run = null;
+  };
+  const carry = (text: Text, length: number) => {
+    let block = text.parentElement;
+    while (block && INLINE.has(block.localName)) block = block.parentElement;
+    if (run?.block === block) {
+      run.last = text;
+      run.length += length;
+    } else {
+      end();
+      run = { first: text, last: text, length, block };
+    }
+  };
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node instanceof Element) {
+      // A block, a line break or an image ends a run, and an inline element carries it on.
+      if (!INLINE.has(node.localName)) end();
+      continue;
+    }
+    if (!(node instanceof Text) || UNSHOWN.has(node.parentElement?.localName ?? '')) continue;
+    const { data } = node;
+    const first = data.search(BREAK);
+    if (first === -1) {
+      carry(node, data.length);
+      continue;
+    }
+    if (first > 0) carry(node, first);
+    end();
+    // What follows the text's last break may run on into the next.
+    let last = data.length;
+    while (!BREAKS.has(data.charCodeAt(last - 1))) last--;
+    if (LONG.test(data.slice(first, last))) hold(node, node);
+    if (last < data.length) carry(node, data.length - last);
+  }
+  end();
+  return holders;
+}
+
+/** More characters than a word holds, though a URL, an address or a code may hold more. */
+const LONGEST_WORD = 30;
+/** Where a line may break: at a space, a soft hyphen or a zero-width space, but not a no-break space. */
+const BREAKING =
+  ' \t\n\f\r\u00ad\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2008\u2009\u200a\u200b\u205f\u3000';
+const BREAKS = new Set([...BREAKING].map((space) => space.charCodeAt(0)));
+const BREAK = new RegExp(`[${BREAKING}]`);
+/** A run longer than any word within one text, found in time linear in its length. */
+const LONG = new RegExp(`[^${BREAKING}]{${LONGEST_WORD + 1}}`);
+/** Elements a run of text carries on through. */
+const INLINE = new Set(
+  'a abbr b bdi bdo big cite code data del dfn em font i ins kbd label mark nobr q s samp small span strike strong sub sup time tt u var'.split(
+    ' ',
+  ),
+);
+/** Elements whose own text never shows. */
+const UNSHOWN = new Set(['style', 'script', 'title', 'xmp', 'noscript']);
 
 function linkTarget(raw: string): string | null {
   const url = parseUrl(raw);
