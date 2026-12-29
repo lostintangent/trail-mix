@@ -198,7 +198,6 @@ function unsanitized(html: string): SafeMail {
     trackers: 0,
     paper: 'theme',
     quote: false,
-    inlineParts: [],
     sources: [],
   };
 }

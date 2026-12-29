@@ -472,10 +472,23 @@ for (const type of BROWSERS) {
         expect(seen.proxied).toEqual([]);
       });
 
-      test('shows inline images from the message’s own parts', () => {
+      test('shows inline images from the message’s own parts', async () => {
         expect(seen.parts).toEqual([RECEIPT_LOGO]);
         const receipt = real.findIndex(({ name }) => name === 'receipt.html');
-        expect(seen.results[receipt]?.inlineParts).toEqual(['logo@shop.example.com']);
+        const logo = await page
+          .locator(`[data-mail="${receipt}"] iframe`)
+          .evaluate((frame: HTMLIFrameElement) => {
+            const image = [...(frame.contentDocument?.images ?? [])].find(
+              ({ alt }) => alt === 'Trail Supply',
+            );
+            return (
+              image && {
+                path: new URL(image.src).pathname,
+                drawn: image.complete && image.naturalWidth > 0,
+              }
+            );
+          });
+        expect(logo).toEqual({ path: RECEIPT_LOGO, drawn: true });
       });
 
       for (const [name, expected] of Object.entries(REAL)) {

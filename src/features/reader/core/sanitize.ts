@@ -52,8 +52,6 @@ export type SafeMail = {
   paper: Paper;
   /** A quote ends the message and is marked to fold. */
   quote: boolean;
-  /** The Content-IDs of the message's own parts its HTML shows. */
-  inlineParts: string[];
   /** Every URL an image may load from, apart from `data:`. */
   sources: string[];
 };
@@ -74,7 +72,6 @@ export function sanitizeMail(
     // Their addresses, so a pixel the message repeats counts once.
     trackers: new Set<string>(),
     quote: false,
-    inlineParts: new Set<string>(),
     sources: new Set<string>(),
   };
   // The message's style sheets as it wrote them, read before the walk rewrites any.
@@ -98,9 +95,7 @@ export function sanitizeMail(
     if (!url) return null;
     let source: string | undefined;
     if (url.protocol === 'cid:') {
-      const contentId = contentIdOf(url);
-      source = images.part(contentId);
-      if (source) mail.inlineParts.add(contentId);
+      source = images.part(contentIdOf(url));
     } else if (url.protocol === 'data:') {
       // The frame's policy allows every `data:` image, so these need no source of their own.
       return /^data:image\//i.test(url.href) ? url.href : null;
@@ -316,7 +311,6 @@ export function sanitizeMail(
     trackers: mail.trackers.size,
     paper: colors.paper(),
     quote: mail.quote,
-    inlineParts: [...mail.inlineParts],
     sources: [...mail.sources],
   };
 }
