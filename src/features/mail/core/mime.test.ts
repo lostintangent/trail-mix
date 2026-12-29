@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import PostalMime, { type Address as ParsedAddress } from 'postal-mime';
 import { seededRandom } from '../../../shared/random.ts';
-import { writeMime, type MimeAttachment, type MimeMessage } from './mime.ts';
+import { isInline, writeMime, type MimeAttachment, type MimeMessage } from './mime.ts';
 import type { Address } from './model.ts';
 
 const message: MimeMessage = {
@@ -47,6 +47,27 @@ test('inline images travel with the HTML, and other files are attached after it'
     ['ridge.png', 'inline', true],
     ['INV-2071.pdf', 'attachment', undefined],
   ]);
+  expect(parsed.attachments.map((file) => isInline({ ...file, type: file.mimeType }))).toEqual([
+    true,
+    false,
+  ]);
+});
+
+test('a file is inline only as an image with a Content-ID in a multipart/related, not attached', () => {
+  const logo = { type: 'image/png', contentId: '<logo@example.com>', related: true };
+  expect(isInline(logo)).toBe(true);
+  expect(isInline({ ...logo, type: 'IMAGE/PNG', disposition: 'inline' })).toBe(true);
+
+  // Everything else is a file to list, even an image its HTML may show by `cid:`.
+  for (const file of [
+    { ...logo, disposition: 'attachment' },
+    { ...logo, related: false, disposition: 'attachment' },
+    { ...logo, related: false, disposition: 'inline' },
+    { ...logo, contentId: null },
+    { ...logo, type: 'application/pdf' },
+  ]) {
+    expect({ file, inline: isInline(file) }).toEqual({ file, inline: false });
+  }
 });
 
 test('only an image the HTML can show goes inline, so nothing else is taken for the body', async () => {

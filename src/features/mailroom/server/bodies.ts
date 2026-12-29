@@ -5,6 +5,7 @@ import PostalMime, {
 } from 'postal-mime';
 import type { ReadMessage } from '../../composer/index.ts';
 import {
+  isInline,
   messageIdOf,
   oneClickUnsubscribe,
   referencesOf,
@@ -137,7 +138,12 @@ export function bodyCache(ports: {
         ...contentOf(parsed),
         attachments: parsed.attachments.map((each, index) => {
           const { content, ...part } = attachmentIn(each, index);
-          return { id: String(index), ...part, size: content.byteLength };
+          return {
+            id: String(index),
+            ...part,
+            size: content.byteLength,
+            inline: isInline({ ...each, type: each.mimeType }),
+          };
         }),
         ...(unsubscribe ? { unsubscribe } : {}),
       };

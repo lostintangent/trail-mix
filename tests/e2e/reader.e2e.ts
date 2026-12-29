@@ -62,6 +62,29 @@ test('the line under the subject names the folder the conversation lies in', asy
   await says(page, /^Personal · Archive · \d+ messages?$/);
 }, 30_000);
 
+test('a sheet lists the files its message attaches, and never an image its own HTML shows', async () => {
+  const page = await open({ ...SIZES.desktop, colorScheme: 'light' });
+  await goTo(page, 'Inbox', 'Work');
+  await row(page, 'Venue quote for the offsite').click();
+  const sheets = reader(page).getByRole('article', { name: 'Message from Iris Calder' });
+  const logo = (sheet: Locator) =>
+    sheet.frameLocator('iframe').getByRole('img', { name: 'Harbor Hall' }).waitFor();
+  const files = (sheet: Locator) =>
+    sheet
+      .getByRole('list', { name: 'Attachments' })
+      .getByRole('link')
+      .evaluateAll((links) => links.map((link) => link.getAttribute('download')));
+
+  // The newest reply shows only the hall's logo, which is no file.
+  await logo(sheets.last());
+  expect(await files(sheets.last())).toEqual([]);
+
+  // The quote before it attaches two files, under the same logo.
+  await reader(page).getByRole('button').filter({ hasText: 'is attached, with our menu' }).click();
+  await logo(sheets.first());
+  expect(await files(sheets.first())).toEqual(['Q-3184.pdf', 'Menu options.csv']);
+}, 30_000);
+
 test('each message answers and shows the source of its own, and the palette the newest', async () => {
   const page = await open({ ...SIZES.desktop, colorScheme: 'dark' });
   await row(page, 'Q4 planning').click();

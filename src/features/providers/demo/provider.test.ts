@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import PostalMime from 'postal-mime';
 import {
   applySyncEvent,
+  isInline,
   oneClickUnsubscribe,
   referencesOf,
   writeMime,
@@ -63,31 +64,36 @@ test('the newest mail shows every state a row can be in, across two stamped acco
 });
 
 test('every message says in its bytes what its envelope says', async () => {
-  const { provider } = open('personal', 300);
-  const { messages } = await everything({ provider });
-  const random = seededRandom(1);
-  const sample = messages.filter((_, i) => i < 40 || random() < 0.1);
+  for (const [kind, inbox] of [
+    ['personal', 300],
+    ['work', 30],
+  ] as const) {
+    const { provider } = open(kind, inbox);
+    const { messages } = await everything({ provider });
+    const random = seededRandom(1);
+    const sample = messages.filter((_, i) => i < 40 || random() < 0.1);
 
-  for (const message of sample) {
-    const parsed = await PostalMime.parse(
-      await new Response(await provider.body(message)).arrayBuffer(),
-    );
+    for (const message of sample) {
+      const parsed = await PostalMime.parse(
+        await new Response(await provider.body(message)).arrayBuffer(),
+      );
 
-    expect({
-      messageId: parsed.messageId,
-      references: referencesOf(parsed.references, parsed.inReplyTo),
-      from: parsed.from?.address,
-      subject: parsed.subject,
-      date: parsed.date,
-      attachments: parsed.attachments.length > 0,
-    }).toEqual({
-      messageId: message.messageId,
-      references: message.references,
-      from: message.from.email,
-      subject: message.subject,
-      date: message.date,
-      attachments: message.hasAttachments,
-    });
+      expect({
+        messageId: parsed.messageId,
+        references: referencesOf(parsed.references, parsed.inReplyTo),
+        from: parsed.from?.address,
+        subject: parsed.subject,
+        date: parsed.date,
+        attachments: parsed.attachments.some((file) => !isInline({ ...file, type: file.mimeType })),
+      }).toEqual({
+        messageId: message.messageId,
+        references: message.references,
+        from: message.from.email,
+        subject: message.subject,
+        date: message.date,
+        attachments: message.hasAttachments,
+      });
+    }
   }
 });
 

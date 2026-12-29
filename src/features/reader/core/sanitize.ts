@@ -52,7 +52,7 @@ export type SafeMail = {
   paper: Paper;
   /** A quote ends the message and is marked to fold. */
   quote: boolean;
-  /** The Content-IDs shown inline, which the list of attachments leaves out. */
+  /** The Content-IDs of the message's own parts its HTML shows. */
   inlineParts: string[];
   /** Every URL an image may load from, apart from `data:`. */
   sources: string[];

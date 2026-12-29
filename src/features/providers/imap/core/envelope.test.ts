@@ -50,22 +50,58 @@ describe('the preview parts', () => {
 });
 
 describe('attachments', () => {
-  test('are parts marked as attachments, and files of any other type', () => {
-    expect(
-      hasAttachments(multipart('mixed', text('1'), { part: '2', type: 'application/pdf' })),
-    ).toBe(true);
-    expect(
-      hasAttachments(multipart('mixed', text('1'), text('2', { disposition: 'attachment' }))),
-    ).toBe(true);
-    expect(hasAttachments({ part: '2', type: 'message/rfc822', childNodes: [text('2.1')] })).toBe(
-      true,
-    );
+  const picture = (extra: Partial<Structure> = {}): Structure => ({
+    part: '2',
+    type: 'image/png',
+    ...extra,
+  });
+  const id = '<pic@example.com>';
+  const plan: Structure = { part: '2', type: 'application/pdf', disposition: 'attachment' };
+  const forwarded = (inner: Structure, extra: Partial<Structure> = {}): Structure => ({
+    part: '2',
+    type: 'message/rfc822',
+    childNodes: [inner],
+    ...extra,
   });
 
-  test('are not the images HTML shows inline, nor the alternatives of one text', () => {
-    const inline = { part: '2', type: 'image/png', id: '<logo@example.com>' };
-    expect(hasAttachments(multipart('related', html('1'), inline))).toBe(false);
+  test('are not an image with a Content-ID in a multipart/related, which its HTML shows', () => {
+    expect(hasAttachments(multipart('related', html('1'), picture({ id })))).toBe(false);
+    const signed = picture({ id, disposition: 'inline' });
+    const nested = multipart('alternative', text('1'), multipart('related', html('2'), signed));
+    expect(hasAttachments(multipart('mixed', nested))).toBe(false);
+  });
+
+  test('are not the text and HTML of the message', () => {
     expect(hasAttachments(multipart('alternative', text('1'), html('2')))).toBe(false);
+  });
+
+  test('are any other image, even one with a Content-ID', () => {
+    const cases = [
+      multipart('mixed', text('1'), picture({ id, disposition: 'attachment' })),
+      multipart('mixed', html('1'), picture({ id, disposition: 'inline' })),
+      multipart('related', html('1'), picture({ id, disposition: 'attachment' })),
+      multipart('related', html('1'), picture()),
+    ];
+    for (const structure of cases) expect(hasAttachments(structure)).toBe(true);
+  });
+
+  test('are files of any other type, and text marked as an attachment', () => {
+    expect(hasAttachments(multipart('mixed', text('1'), plan))).toBe(true);
+    const invitation = { part: '3', type: 'text/calendar' };
+    expect(hasAttachments(multipart('alternative', text('1'), html('2'), invitation))).toBe(true);
+    const notes = text('2', { disposition: 'attachment' });
+    expect(hasAttachments(multipart('mixed', text('1'), notes))).toBe(true);
+  });
+
+  test('are what a message forwarded inline holds, or the message when it is attached', () => {
+    const note = forwarded(text('2.1'));
+    expect(hasAttachments(multipart('mixed', text('1'), note))).toBe(false);
+    const withPlan = forwarded(multipart('mixed', text('2.1'), { ...plan, part: '2.2' }));
+    expect(hasAttachments(multipart('mixed', text('1'), withPlan))).toBe(true);
+    const attached = forwarded(text('2.1'), { disposition: 'attachment' });
+    expect(hasAttachments(multipart('mixed', text('1'), attached))).toBe(true);
+    const encoded = forwarded(text('2.1'), { encoding: 'base64' });
+    expect(hasAttachments(multipart('mixed', text('1'), encoded))).toBe(true);
   });
 });
 

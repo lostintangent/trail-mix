@@ -109,6 +109,7 @@ test('a draft opens with its words as written, its files as stored parts, and it
         type: 'image/png',
         size: 4,
         contentId: 'chart@trailmix.invalid',
+        inline: true,
       },
     ],
     headers: [
@@ -154,8 +155,8 @@ test('a forward is to no one yet, says it forwards, and carries the files its or
   const body: Body = {
     html: '<p>Shall we?</p><img src="cid:gear@example.com">',
     attachments: [
-      { id: '1', ...gear },
-      { id: '2', ...plans },
+      { id: '1', ...gear, inline: true },
+      { id: '2', ...plans, inline: false },
     ],
     headers: [],
   };
@@ -196,8 +197,8 @@ test('a forward opened again gives back its note and signature alone, with its c
   const body: Body = {
     ...withForward({ text: written, html: renderMarkdown(written, new Set()) }, forwarded),
     attachments: [
-      { id: '1', ...plans },
-      { id: '2', ...gear },
+      { id: '1', ...plans, inline: false },
+      { id: '2', ...gear, inline: true },
     ],
     headers: [
       ['In-Reply-To', '<engine@example.com>'],
@@ -245,9 +246,10 @@ test('after a save, each file is named by the part of the saved draft that holds
         type: 'image/png',
         size: 4,
         contentId: 'chart@trailmix.invalid',
+        inline: true,
       },
-      { id: '1', name: 'plan.pdf', type: 'application/pdf', size: 10 },
-      { id: '2', name: 'notes.txt', type: 'text/plain', size: 3 },
+      { id: '1', name: 'plan.pdf', type: 'application/pdf', size: 10, inline: false },
+      { id: '2', name: 'notes.txt', type: 'text/plain', size: 3, inline: false },
     ],
     headers: [],
   };

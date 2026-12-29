@@ -1,5 +1,6 @@
 import {
   domainOf,
+  isInline,
   writeMime,
   type Address,
   type Envelope,
@@ -156,7 +157,10 @@ export function seededMessage(
       subject: index > 0 ? `Re: ${thread.subject}` : thread.subject,
       date: dateAt(index),
       preview: step.text.replace(/\s+/g, ' ').trim().slice(0, 200),
-      hasAttachments: step.files !== undefined,
+      // With HTML, an image it shows lies in a multipart/related. Without, every file is attached.
+      hasAttachments: (step.files ?? []).some(
+        (file) => !isInline({ ...file, related: !step.plain }),
+      ),
       verified: isDemoVerified(author(step.from).email),
       ...(thread.list
         ? { list: { id: thread.list.id, unsubscribe: thread.list.unsubscribe } }
@@ -189,7 +193,10 @@ export function seededMessage(
         ],
         ...(step.htmlOnly ? {} : { text: text() }),
         ...(step.plain ? {} : { html: step.html?.() ?? htmlOf(text()) }),
-        attachments: step.files?.() ?? [],
+        attachments: (step.files ?? []).map(({ content, ...file }) => ({
+          ...file,
+          content: content(),
+        })),
         boundary: `${key}.${cycle}.${index}`,
       }),
   };
@@ -274,8 +281,7 @@ type Step = {
   htmlOnly?: boolean;
   /** Quotes the message before it, as a reply does. */
   quotes?: boolean;
-  /** Made only when the message's bytes are. */
-  files?: () => MimeAttachment[];
+  files?: StoryFile[];
   headers?: [string, string][];
   /** Why GitHub wrote, which it says in a Cc and a header. */
   reason?: GitHubReason;
@@ -286,6 +292,9 @@ type Step = {
   /** In the newest cycle, a message still being written. Older cycles sent it. */
   draft?: boolean;
 };
+
+/** A file, whose bytes are made only when its message's are. */
+type StoryFile = Omit<MimeAttachment, 'content'> & { content: () => Uint8Array };
 
 /** The domain the demo's mail server can't reach on a message's first try. */
 export const UNREACHABLE = 'unreachable.example';
@@ -670,14 +679,14 @@ const STORIES: Record<string, (cycle: number) => Thread> = {
           text,
           html: () =>
             `<p>${text}</p><p><img src="cid:ridge@example.org" alt="The ${place} at dawn" width="320"></p>`,
-          files: () => [
+          files: [
             {
               name: 'ridge.png',
               type: 'image/png',
-              content: RIDGE(),
+              content: RIDGE,
               contentId: 'ridge@example.org',
             },
-            { name: 'lake.png', type: 'image/png', content: LAKE() },
+            { name: 'lake.png', type: 'image/png', content: LAKE },
           ],
         },
       ],
@@ -1022,8 +1031,12 @@ const STORIES: Record<string, (cycle: number) => Thread> = {
           from: 0,
           unread: true,
           text: `Invoice ${number} is ready. Payment is due within 14 days.\n\nThe PDF is attached. Thank you for working with us.`,
-          files: () => [
-            { name: `${number}.pdf`, type: 'application/pdf', content: invoicePdf(number) },
+          files: [
+            {
+              name: `${number}.pdf`,
+              type: 'application/pdf',
+              content: () => pdfOf(`Invoice ${number}`, 'Fieldnote Studio'),
+            },
           ],
         },
       ],
@@ -1154,6 +1167,55 @@ const STORIES: Record<string, (cycle: number) => Thread> = {
     };
   },
 
+  venue: (c) => {
+    const { event, people } = rotate(
+      [
+        { event: 'offsite', people: 40 },
+        { event: 'kickoff', people: 55 },
+        { event: 'team day', people: 30 },
+      ],
+      c,
+    );
+    const quote = `Q-${3184 - (c % 3000)}`;
+    // The hall signs its mail with a logo its HTML shows, which is no file to list.
+    const signed = (text: string) => () =>
+      `${htmlOf(text)}<p><img src="cid:${HALL_LOGO_ID}" alt="Harbor Hall" width="120" height="40"></p>`;
+    const logo = {
+      name: 'logo.png',
+      type: 'image/png',
+      content: HALL_LOGO,
+      contentId: HALL_LOGO_ID,
+    };
+    const sent = `Quote ${quote} for the ${event} is attached, with our menu options.\n\nThe hall is held for you for 14 days.\n\nIris Calder\nHarbor Hall`;
+    const updated = `Quote ${quote} now includes lunch at 12:30, served in the garden room. Everything else stands as quoted.\n\nIris Calder\nHarbor Hall`;
+    return {
+      subject: `Venue quote for the ${event}`,
+      cast: [{ name: 'Iris Calder', email: 'events@harborhall.example.com' }],
+      steps: [
+        {
+          from: 'me',
+          text: `Could you send a quote for our ${event}? We will be about ${people} people, in the main hall from 9 to 5.`,
+        },
+        {
+          from: 0,
+          text: sent,
+          html: signed(sent),
+          files: [
+            {
+              name: `${quote}.pdf`,
+              type: 'application/pdf',
+              content: () => pdfOf(`Quote ${quote}`, 'Harbor Hall'),
+            },
+            { name: 'Menu options.csv', type: 'text/csv', content: MENU },
+            logo,
+          ],
+        },
+        { from: 'me', text: 'Thank you, Iris. Could you add lunch for everyone at 12:30?' },
+        { from: 0, unread: true, text: updated, html: signed(updated), files: [logo] },
+      ],
+    };
+  },
+
   standup: (c) => {
     const { subject, text } = rotate(
       [
@@ -1243,10 +1305,14 @@ const LAYOUT: Record<DemoKind, [story: string, step: number][]> = {
     ['invoice', 0],
     ['offsite', 0],
     ['review', 0],
+    ['venue', 3],
     ['q4', 4],
     ['standup', 0],
+    ['venue', 2],
+    ['venue', 1],
     ['q4', 3],
     ['q4', 2],
+    ['venue', 0],
     ['q4', 1],
     ['q4', 0],
   ],
@@ -1433,6 +1499,13 @@ const SENTENCES = [
 
 const RIDGE = once(() => picture(0.58, 0.12));
 const LAKE = once(() => picture(0.62, 0.55));
+const HALL_LOGO_ID = 'logo@harborhall.example.com';
+const HALL_LOGO = once(() => wordmark(0.6));
+const MENU = once(() =>
+  new TextEncoder().encode(
+    'Menu,Per person\r\nSet lunch,24\r\nBuffet lunch,31\r\nCoffee and pastries,9\r\n',
+  ),
+);
 
 function once<T>(make: () => T): () => T {
   let made: { value: T } | undefined;
@@ -1447,6 +1520,18 @@ function picture(sky: number, land: number): Uint8Array {
     const ridge = height * (0.55 + 0.15 * Math.sin(x / 17) + 0.05 * Math.sin(x / 5));
     const shade = y / height;
     return y < ridge ? hsl(sky, 0.5, 0.75 - shade * 0.3) : hsl(land, 0.35, 0.45 - shade * 0.2);
+  });
+}
+
+/** A wordmark's shape: a gabled hall in white on a band of the given hue. */
+function wordmark(hue: number): Uint8Array {
+  const width = 120;
+  const height = 40;
+  return png(width, height, (x, y) => {
+    const roof = 8 + Math.abs(x - 20) * 0.6;
+    const hall = x >= 8 && x <= 32 && y >= roof && y <= 32;
+    const door = x >= 17 && x <= 23 && y >= 22 && y <= 32;
+    return hall && !door ? [255, 255, 255] : hsl(hue, 0.45, 0.3);
   });
 }
 
@@ -1511,9 +1596,9 @@ function crc32(bytes: number[]): number {
   return ~crc >>> 0;
 }
 
-/** A one-page PDF that says which invoice it is. */
-function invoicePdf(number: string): Uint8Array {
-  const text = `BT /F1 24 Tf 72 760 Td (Invoice ${number}) Tj 0 -36 Td /F1 12 Tf (Fieldnote Studio) Tj ET`;
+/** A one-page PDF that says what it is and who it is from. */
+function pdfOf(title: string, from: string): Uint8Array {
+  const text = `BT /F1 24 Tf 72 760 Td (${title}) Tj 0 -36 Td /F1 12 Tf (${from}) Tj ET`;
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',

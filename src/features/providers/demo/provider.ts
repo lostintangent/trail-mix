@@ -1,5 +1,6 @@
 import PostalMime, { type Address as ParsedAddress } from 'postal-mime';
 import {
+  isInline,
   messageIdOf,
   previewFrom,
   referencesOf,
@@ -407,11 +408,8 @@ async function written(bytes: Uint8Array): Promise<server.Written> {
         ...(parsed.text === undefined ? {} : { plain: text }),
         ...(parsed.html === undefined ? {} : { html: parsed.html }),
       }),
-      // As IMAP's providers judge it: a file marked as one, or anything but an inline image.
       hasAttachments: parsed.attachments.some(
-        (file) =>
-          file.disposition === 'attachment' ||
-          !(file.mimeType.startsWith('image/') && file.contentId),
+        (file) => !isInline({ ...file, type: file.mimeType }),
       ),
       ...(listId
         ? {

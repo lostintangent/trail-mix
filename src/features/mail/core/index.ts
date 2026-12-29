@@ -24,6 +24,6 @@ export {
   type PlaceParams,
 } from './place.ts';
 export { applySyncEvent, sameFlags, type Index, type IndexChange, type SyncEvent } from './fold.ts';
-export { writeMime, type MimeAttachment, type MimeMessage } from './mime.ts';
+export { isInline, writeMime, type MimeAttachment, type MimeMessage } from './mime.ts';
 export { decodedEntities, previewFrom } from './preview.ts';
 export { foldForSearch, highlight, marksOf, searchWords, type Marks } from './search.ts';

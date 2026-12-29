@@ -35,7 +35,7 @@ import {
   type User,
 } from '../../../../tests/mail-server/server.ts';
 import { mailrooms, member, setupOf } from '../../../../tests/mailrooms.ts';
-import { LOGO, message } from '../../../../tests/message.ts';
+import { LOGO, message, multipart } from '../../../../tests/message.ts';
 import type { LocalWorker } from '../../../../tests/workerd.ts';
 import { WAKE } from './sync.ts';
 import type { Searched, Synced, Wake } from './test-worker.ts';
@@ -340,6 +340,101 @@ describe('The Mailroom', () => {
     const messages = await ada.call<Message[]>('conversation', row!.id);
     return refOf(messages.find((message) => message.subject === subject)!);
   };
+
+  test('marks a message as having attachments exactly when its Body lists a file that isn’t inline', async () => {
+    const text = ['Content-Type: text/plain; charset=utf-8', '', 'Have a look.'];
+    const html = [
+      'Content-Type: text/html',
+      '',
+      '<p>Have a look.</p><img src="cid:pic@example.com">',
+    ];
+    const picture = (...headers: string[]) => [
+      'Content-Type: image/png; name="pic.png"',
+      ...headers,
+      'Content-Transfer-Encoding: base64',
+      '',
+      LOGO.toBase64(),
+    ];
+    const id = 'Content-ID: <pic@example.com>';
+    const plan = [
+      'Content-Type: application/pdf; name="plan.pdf"',
+      'Content-Disposition: attachment; filename="plan.pdf"',
+      'Content-Transfer-Encoding: base64',
+      '',
+      btoa('%PDF-1.4 a plan'),
+    ];
+    const invitation = [
+      'Content-Type: text/calendar; method=REQUEST; name="invite.ics"',
+      '',
+      'BEGIN:VCALENDAR',
+    ];
+    const forwarded = (...parts: string[][]) => [
+      'Content-Type: message/rfc822',
+      '',
+      'From: Bo <bo@example.com>',
+      'Subject: Inside',
+      'MIME-Version: 1.0',
+      ...multipart('mixed', ...parts),
+    ];
+    // Each message's body, and the files its Body lists, by whether each is inline.
+    const cases: Record<string, [mime: string[], files: [name: string, inline: boolean][]]> = {
+      'A logo its HTML shows': [
+        multipart('related', html, picture(id, 'Content-Disposition: inline')),
+        [['pic.png', true]],
+      ],
+      'A logo with no disposition': [multipart('related', html, picture(id)), [['pic.png', true]]],
+      'A picture attached': [
+        multipart('mixed', text, picture(id, 'Content-Disposition: attachment')),
+        [['pic.png', false]],
+      ],
+      'A picture beside the HTML': [
+        multipart('mixed', html, picture(id, 'Content-Disposition: inline')),
+        [['pic.png', false]],
+      ],
+      'A related picture attached': [
+        multipart('related', html, picture(id, 'Content-Disposition: attachment')),
+        [['pic.png', false]],
+      ],
+      'A related picture with no id': [multipart('related', html, picture()), [['pic.png', false]]],
+      'A plan': [multipart('mixed', text, plan), [['plan.pdf', false]]],
+      'An invitation': [multipart('alternative', text, invitation), [['invite.ics', false]]],
+      'A note forwarded inline': [multipart('mixed', text, forwarded(text)), []],
+      'A plan forwarded inline': [
+        multipart('mixed', text, forwarded(text, plan)),
+        [['plan.pdf', false]],
+      ],
+    };
+    await overImap(alice, async (client) => {
+      await client.mailboxCreate('Files');
+      for (const [subject, [mime]] of Object.entries(cases)) {
+        const id = subject.toLowerCase().replace(/\W+/g, '-');
+        await client.append('Files', message({ id, subject, mime, minutesAgo: 5 }));
+      }
+    });
+    await checkNow();
+    const folder = { in: 'folder', folder: { account: account.id, path: 'Files' } } as const;
+    await ada.until(async () => (await ada.page(folder)).length === Object.keys(cases).length);
+
+    for (const row of await ada.page(folder)) {
+      const [arrived] = await ada.call<Message[]>('conversation', row.id);
+      const { attachments } = await ada.call<Body>('body', arrived);
+      expect({
+        subject: row.subject,
+        files: attachments.map(({ name, inline }) => [name, inline]),
+        hasAttachments: arrived!.hasAttachments,
+      }).toEqual({
+        subject: row.subject,
+        files: cases[row.subject]![1],
+        hasAttachments: cases[row.subject]![1].some(([, inline]) => !inline),
+      });
+    }
+
+    await overImap(alice, (client) => client.mailboxDelete('Files'));
+    await checkNow();
+    await ada.until(
+      async () => !(await ada.call<Folder[]>('folders')).some(({ path }) => path === 'Files'),
+    );
+  }, 60_000);
 
   describe('triage, as the browser sends it, on the server', () => {
     /** Undoes moves as the browser does, each back to its folder. */

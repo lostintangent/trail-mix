@@ -166,7 +166,7 @@ export function reopened(draft: Message, body: Body, conversation: readonly Mess
     ...threading,
     attachments: body.attachments
       .filter(({ contentId }) => !carried.has(contentId))
-      .map((part) => ({ ...part, in: refOf(draft) })),
+      .map(({ inline: _inline, ...part }) => ({ ...part, in: refOf(draft) })),
   };
 }
 

@@ -47,6 +47,27 @@ export type MimeAttachment = {
 };
 
 /**
+ * Whether a file of a message is inline: part of its HTML's layout, as a signature's logo is. That
+ * is an image with a Content-ID in a multipart/related, not marked as an attachment. Every other
+ * file is an attachment, which readers list and a paperclip marks, so an image sent inline with
+ * nothing to show it in stays in reach.
+ */
+export function isInline(file: {
+  type: string;
+  contentId?: string | null;
+  disposition?: string | null;
+  /** Whether it lies in a multipart/related. */
+  related?: boolean;
+}): boolean {
+  return (
+    file.related === true &&
+    !!file.contentId &&
+    file.type.toLowerCase().startsWith('image/') &&
+    file.disposition?.toLowerCase() !== 'attachment'
+  );
+}
+
+/**
  * The message as a string of 7-bit characters, which is also its bytes. The text and HTML are
  * alternatives, inline images are related to the HTML, and other attachments are mixed in after.
  */
@@ -56,7 +77,7 @@ export function writeMime(message: MimeMessage): string {
   }
   const attachments = message.attachments ?? [];
   const inline = message.html
-    ? attachments.filter((file) => file.contentId && file.type.startsWith('image/'))
+    ? attachments.filter((file) => isInline({ ...file, related: true }))
     : [];
   const attached = attachments.filter((file) => !inline.includes(file));
 

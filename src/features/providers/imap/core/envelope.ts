@@ -1,4 +1,5 @@
 import {
+  isInline,
   isVerified,
   messageIdOf,
   previewFrom,
@@ -97,7 +98,9 @@ export function previewPartsOf(structure: Structure | undefined): {
   html?: PreviewPart;
 } {
   const leaves = structure
-    ? leavesOf(structure).filter((leaf) => leaf.disposition !== 'attachment')
+    ? leavesOf(structure)
+        .map(({ leaf }) => leaf)
+        .filter((leaf) => leaf.disposition !== 'attachment')
     : [];
   const plain = leaves.find((leaf) => leaf.type === 'text/plain');
   const html = leaves.find((leaf) => leaf.type === 'text/html');
@@ -117,23 +120,46 @@ function partOf(leaf: Structure): PreviewPart {
 }
 
 /**
- * Whether a person would see an attachment: a part marked as one, or any part that is neither
- * text nor an image the HTML shows inline by Content-ID.
+ * Whether a message has an attachment: a file its Body lists that isn't inline, as `isInline`
+ * reads it.
  */
 export function hasAttachments(structure: Structure): boolean {
-  return leavesOf(structure).some(
-    (leaf) =>
-      leaf.disposition === 'attachment' ||
-      (!leaf.type.startsWith('text/') &&
-        !(leaf.type.startsWith('image/') && leaf.id && leaf.disposition !== 'attachment')),
+  return filesOf(structure).some(
+    ({ leaf, related }) =>
+      !isInline({ type: leaf.type, contentId: leaf.id, disposition: leaf.disposition, related }),
   );
 }
 
-function leavesOf(node: Structure): Structure[] {
-  // A message attached whole is one attachment, whatever is inside it.
-  if (node.type === 'message/rfc822') return [node];
-  if (node.childNodes?.length) return node.childNodes.flatMap(leavesOf);
-  return node.type.startsWith('multipart/') ? [] : [node];
+/**
+ * A message's files, as the Mailroom's parser lists them in its Body: every part but its text and
+ * HTML, each with whether it lies in a multipart/related. A message forwarded inline, as a digest's
+ * are, is read for its own files instead. One a bounce reports on is listed whole, which changes
+ * nothing here, since the report beside it is a file too.
+ */
+function filesOf(message: Structure): Leaf[] {
+  return leavesOf(message).flatMap((each) => {
+    const { leaf } = each;
+    if (leaf.type === 'message/rfc822' && isForwardedInline(leaf)) {
+      return leaf.childNodes?.[0] ? filesOf(leaf.childNodes[0]) : [];
+    }
+    const text = leaf.type === 'text/plain' || leaf.type === 'text/html';
+    return text && leaf.disposition !== 'attachment' ? [] : [each];
+  });
+}
+
+/** A message read into the one around it: one not marked as an attachment, nor encoded. */
+function isForwardedInline(leaf: Structure): boolean {
+  const encoded = leaf.encoding === 'base64' || leaf.encoding === 'quoted-printable';
+  return !encoded && (leaf.disposition || 'inline') === 'inline';
+}
+
+type Leaf = { leaf: Structure; related: boolean };
+
+/** A part's leaves, each with whether it lies in a multipart/related. A message inside is one. */
+function leavesOf(node: Structure, related = false): Leaf[] {
+  if (!node.type.startsWith('multipart/')) return [{ leaf: node, related }];
+  const inRelated = related || node.type === 'multipart/related';
+  return (node.childNodes ?? []).flatMap((child) => leavesOf(child, inRelated));
 }
 
 function addressesOf(list: ImapAddress[] | undefined): Address[] {

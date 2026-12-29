@@ -78,10 +78,7 @@ export function MessageSheet({ message, conversation, account, actions = [] }: M
   const trackers = mail?.trackers ? `${counted(mail.trackers, 'tracker')} blocked` : undefined;
   const shownTrackers = mail?.blockedImages ? undefined : trackers;
   const offer = body?.unsubscribe;
-  const inline = new Set(mail?.inlineParts);
-  const attachments = (body?.attachments ?? []).filter(
-    ({ contentId }) => !contentId || !inline.has(contentId),
-  );
+  const attachments = (body?.attachments ?? []).filter(({ inline }) => !inline);
 
   return (
     <article

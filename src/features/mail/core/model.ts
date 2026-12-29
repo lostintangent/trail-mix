@@ -77,6 +77,7 @@ export type Envelope = MessageRef & {
   /** The first 200 characters of text. */
   preview: string;
   flags: Flags;
+  /** Whether it holds a file that isn't inline, as `isInline` reads it, which its Body lists. */
   hasAttachments: boolean;
   /** List-Id and List-Unsubscribe. */
   list?: { id: string; unsubscribe?: string };
@@ -220,7 +221,18 @@ export type Body = {
   /** Exactly as received. The browser sanitizes and sandboxes it. */
   html?: string;
   text?: string;
-  attachments: { id: string; name: string; type: string; size: number; contentId?: string }[];
+  /**
+   * Every file, numbered in order, and whether `isInline` reads it as part of the HTML's layout, as
+   * a signature's logo is. Readers list the rest, and the paperclip marks a message that has any.
+   */
+  attachments: {
+    id: string;
+    name: string;
+    type: string;
+    size: number;
+    contentId?: string;
+    inline: boolean;
+  }[];
   headers: [name: string, value: string][];
   /**
    * The HTTPS address the message offers to unsubscribe at in one click, when the account's own

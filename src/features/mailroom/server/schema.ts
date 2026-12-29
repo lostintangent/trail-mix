@@ -434,6 +434,11 @@ const versions: readonly (readonly string[])[] = [
     `INSERT INTO presses (id, at, send)
       SELECT id, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER), id FROM outbox`,
   ],
+  [
+    // A message has attachments only when it holds a file that isn't inline, as its Body lists
+    // them, so a signature's logo marks none. Mail indexed before is read once more.
+    REREAD,
+  ],
 ];
 
 /**

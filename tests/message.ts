@@ -4,7 +4,7 @@ export const LOGO = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
 /**
  * An RFC 5322 message as a mail client writes one: its text, its HTML or both, or its text with a
  * file attached. Its id is `<id@example.com>`, and `headers` go above all the others. With `logo`,
- * its HTML carries {@link LOGO}, related to it.
+ * its HTML carries {@link LOGO}, related to it. With `mime`, its body is those lines instead.
  */
 export function message(fields: {
   id: string;
@@ -20,6 +20,8 @@ export function message(fields: {
   html?: string;
   attachment?: boolean;
   logo?: boolean;
+  /** The body's own lines, its Content-Type first, written with {@link multipart}. */
+  mime?: string[];
   /** When it was sent, by default `minutesAgo` before now. */
   date?: Date;
   minutesAgo?: number;
@@ -71,8 +73,9 @@ export function message(fields: {
     btoa('%PDF-1.4 a plan'),
   ];
   const parts = [text, html, file].filter((part) => part !== false);
-  const body =
-    parts.length > 1
+  const body = fields.mime
+    ? fields.mime
+    : parts.length > 1
       ? [
           `Content-Type: multipart/${file ? 'mixed' : 'alternative'}; boundary="part"`,
           '',
@@ -81,4 +84,17 @@ export function message(fields: {
         ]
       : parts.flat();
   return [...headers, ...body, ''].join('\r\n');
+}
+
+let boundaries = 0;
+
+/** A multipart body of these parts, each its own lines, under a boundary of its own. */
+export function multipart(subtype: string, ...parts: string[][]): string[] {
+  const boundary = `=_part${boundaries++}`;
+  return [
+    `Content-Type: multipart/${subtype}; boundary="${boundary}"`,
+    '',
+    ...parts.flatMap((part) => [`--${boundary}`, ...part]),
+    `--${boundary}--`,
+  ];
 }
