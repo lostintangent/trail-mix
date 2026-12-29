@@ -6,6 +6,7 @@ import { networkOf } from '../src/shared/network.ts';
  * hands each push to Apple's push service still sealed for the device (RFC 8291). Only the app's
  * notification extension can open it, so the relay, like a browser's push service, reads nothing
  * of a member's mail. It keeps Apple's key and the registrations the app ended, and nothing more.
+ * It also serves the association that lets the app's Access sign-in return to its own host.
  *
  * The app builds its endpoint itself, and a deployment pushes to it as to any browser's push
  * service, signed with its push key (VAPID, RFC 8292), which has to be the key the endpoint names.
@@ -20,6 +21,8 @@ export type Relay = {
   VERSION?: string;
   /** The app's bundle id, which Apple delivers for. */
   APNS_TOPIC?: string;
+  /** The Team ID that signs the app, which its sign-in association names. */
+  APP_TEAM_ID?: string;
   APNS_KEY_ID?: string;
   APNS_TEAM_ID?: string;
   /** Apple's key for its push service: the P-256 key in PKCS #8 PEM, the `.p8` Apple gives. */
@@ -36,6 +39,10 @@ export type Relay = {
  */
 const ENDPOINT = /^\/push\/(production|sandbox)\/([0-9a-fA-F]{64,200})\/([\w-]{87})\/([\w-]{22})$/;
 const REGISTRATION = /^\/registrations\/([\w-]{22})$/;
+/** Where Apple's CDN reads which apps a host lets sign in through it. */
+const ASSOCIATION = '/.well-known/apple-app-site-association';
+/** Where the app's Access sign-in returns, which the app takes before anything loads. */
+const SIGN_IN_RETURN = '/oauth/callback';
 
 const APPLE = {
   production: 'https://api.push.apple.com',
@@ -72,6 +79,13 @@ export async function relay(request: Request, env: Relay, apple: Apple = fetch):
   if (registration?.[1] && request.method === 'DELETE') {
     return revoke(request, env, registration[1]);
   }
+  if (pathname === ASSOCIATION && request.method === 'GET') return association(env);
+  if (pathname === SIGN_IN_RETURN) {
+    // The query string holds the sign-in's code, which the Worker's logs leave out.
+    return said(404, 'Signing in finishes in the Trail Mix app. Go back to it and sign in again.', {
+      'cache-control': 'no-store',
+    });
+  }
   if (pathname === '/health' && request.method === 'GET') {
     const delivers = (await signerOf(env)) !== undefined;
     return Response.json(
@@ -80,6 +94,18 @@ export async function relay(request: Request, env: Relay, apple: Apple = fetch):
     );
   }
   return said(404, 'There’s nothing here.');
+}
+
+/**
+ * The app's association, which lets its sign-in return to this host as `.https(host:path:)` asks:
+ * none until the relay knows the Team ID that signs the app.
+ */
+function association({ APP_TEAM_ID: team, APNS_TOPIC: bundle }: Relay): Response {
+  if (!team || !bundle) return said(404, 'There’s nothing here.');
+  return Response.json(
+    { webcredentials: { apps: [`${team}.${bundle}`] } },
+    { headers: { 'content-type': 'application/json' } },
+  );
 }
 
 /**

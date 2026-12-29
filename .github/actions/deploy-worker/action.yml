@@ -9,8 +9,10 @@ inputs:
   config:
     description: The built Worker's configuration.
     default: dist/server/wrangler.json
-  domain:
-    description: The Custom Domain it answers at, rather than its workers.dev address.
+  domains:
+    description: >
+      The Custom Domains it answers at, rather than its workers.dev address, each of whose /health
+      has to report the commit. Its check and rollback reach the first.
     default: ''
   vars:
     description: Names of environment variables, each passed on as the Worker's variable when set.
@@ -33,7 +35,7 @@ runs:
       shell: bash
       env:
         CONFIG: ${{ inputs.config }}
-        DOMAIN: ${{ inputs.domain }}
+        DOMAINS: ${{ inputs.domains }}
       run: |
         worker=$(jq -er .name "$CONFIG")
         api() {
@@ -46,8 +48,9 @@ runs:
           exit 1
         }
 
-        if [ -n "$DOMAIN" ]; then
-          address="https://$DOMAIN"
+        if [ -n "$DOMAINS" ]; then
+          addresses=$(printf 'https://%s ' $DOMAINS)
+          address=${addresses%% *}
         elif [ "$(api workers/subdomain)" = 200 ]; then
           address="https://$worker.$(jq -er .result.subdomain "$RUNNER_TEMP/api.json").workers.dev"
         else
@@ -71,6 +74,7 @@ runs:
         {
           echo "worker=$worker"
           echo "address=$address"
+          echo "addresses=${addresses:-$address}"
           echo "previous=$previous"
           echo "before=$before"
         } >> "$GITHUB_OUTPUT"
@@ -81,12 +85,15 @@ runs:
       shell: bash
       env:
         CONFIG: ${{ inputs.config }}
-        DOMAIN: ${{ inputs.domain }}
+        DOMAINS: ${{ inputs.domains }}
         VARS: ${{ inputs.vars }}
         SECRETS: ${{ inputs.secrets }}
       run: |
         args=(--config "$CONFIG" --message "Commit $GITHUB_SHA")
-        [ -z "$DOMAIN" ] || args+=(--domain "$DOMAIN")
+        # A deploy that names Custom Domains replaces the ones the Worker had, so it names them all.
+        for domain in $DOMAINS; do
+          args+=(--domain "$domain")
+        done
         for name in $VARS; do
           value=$(printenv "$name" || true)
           [ -z "$value" ] || args+=(--var "$name:$value")
@@ -100,24 +107,26 @@ runs:
       id: health
       shell: bash
       env:
-        ADDRESS: ${{ steps.account.outputs.address }}
+        ADDRESSES: ${{ steps.account.outputs.addresses }}
         MINUTES: ${{ inputs.minutes }}
       run: |
-        for _ in $(seq $((MINUTES * 12))); do
-          code=$(curl -sS --max-time 10 -A "$USER_AGENT" -o "$RUNNER_TEMP/health.json" -w '%{http_code}' "$ADDRESS/health" || true)
-          case "$code" in
-            200) reported=$(jq -r '.version // "no version"' "$RUNNER_TEMP/health.json" 2> /dev/null || echo "no JSON") ;;
-            302) reported="a sign-in, so Access has to let /health through" ;;
-            *) reported="HTTP ${code:-no answer}" ;;
-          esac
-          if [ "$reported" = "$GITHUB_SHA" ]; then
-            echo "$ADDRESS/health reports $GITHUB_SHA."
-            exit 0
+        for address in $ADDRESSES; do
+          for _ in $(seq $((MINUTES * 12))); do
+            code=$(curl -sS --max-time 10 -A "$USER_AGENT" -o "$RUNNER_TEMP/health.json" -w '%{http_code}' "$address/health" || true)
+            case "$code" in
+              200) reported=$(jq -r '.version // "no version"' "$RUNNER_TEMP/health.json" 2> /dev/null || echo "no JSON") ;;
+              302) reported="a sign-in, so Access has to let /health through" ;;
+              *) reported="HTTP ${code:-no answer}" ;;
+            esac
+            [ "$reported" = "$GITHUB_SHA" ] && break
+            sleep 5
+          done
+          if [ "$reported" != "$GITHUB_SHA" ]; then
+            echo "::error::$address/health didn't report $GITHUB_SHA within $MINUTES minutes. Its last answer was $reported."
+            exit 1
           fi
-          sleep 5
+          echo "$address/health reports $GITHUB_SHA."
         done
-        echo "::error::$ADDRESS/health didn't report $GITHUB_SHA within $MINUTES minutes. Its last answer was $reported."
-        exit 1
 
     - name: Check the Worker
       id: check

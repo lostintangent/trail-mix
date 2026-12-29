@@ -10,7 +10,8 @@ import { deliver, type PushKey } from '../src/features/notifications/server/webP
  * a push to a device token Apple never issued gets Apple's BadDeviceToken from each environment,
  * which Apple says only once it has taken the relay's provider token and topic. No device hears of
  * any of it. Until then, a push says plainly that the relay can't deliver yet. An environment that
- * gives Apple's key or its ids, as the deploy's does, expects the relay to deliver.
+ * gives Apple's key or its ids, as the deploy's does, expects the relay to deliver, and one that
+ * names the app's host, its Team ID and bundle id expects that host to serve the app's association.
  */
 
 const URL_SAFE = { alphabet: 'base64url', omitPadding: true } as const;
@@ -68,6 +69,20 @@ if (!delivers) {
     );
     console.log(`Apple's ${environment} environment takes the relay's key and topic.`);
   }
+}
+
+const { APP_HOST: appHost, APP_TEAM_ID: team, APNS_TOPIC: bundle } = process.env;
+if (appHost && team && bundle) {
+  const association = `https://${appHost}/.well-known/apple-app-site-association`;
+  const served = await fetch(association, { headers, redirect: 'manual' });
+  const file = await served.text();
+  expect(
+    served.status === 200 &&
+      served.headers.get('content-type') === 'application/json' &&
+      file === JSON.stringify({ webcredentials: { apps: [`${team}.${bundle}`] } }),
+    `${association} answered ${served.status} ${served.headers.get('content-type')} ${file}`,
+  );
+  console.log(`${appHost} serves Apple the association that lets ${team}.${bundle} sign in there.`);
 }
 
 /** Pushes one notice to a device token Apple never issued, and says how the relay answered. */

@@ -132,9 +132,10 @@ jobs:
           OPERATOR_EMAIL: ${{ vars.OPERATOR_EMAIL }}
           MICROSOFT_CLIENT_ID: ${{ vars.MICROSOFT_CLIENT_ID }}
 
-  # The publisher's push relay, which hands the iPhone app's pushes to Apple. Only this repository
-  # runs one, once RELAY_HOST is set, which waits until CLOUDFLARE_API_TOKEN holds Workers KV
-  # Storage Edit and Workers Routes Edit on RELAY_HOST's zone.
+  # The publisher's Worker for the iPhone app, which hands its pushes to Apple and serves its
+  # sign-in association at APP_HOST. Only this repository runs one, once RELAY_HOST is set, which
+  # waits until CLOUDFLARE_API_TOKEN holds Workers KV Storage Edit and Workers Routes Edit on the
+  # zone of RELAY_HOST and APP_HOST.
   relay:
     needs: settings
     if: >-
@@ -164,8 +165,8 @@ jobs:
         uses: ./.github/actions/deploy-worker
         with:
           config: relay/wrangler.json
-          domain: ${{ vars.RELAY_HOST }}
-          vars: APNS_TOPIC APNS_KEY_ID APNS_TEAM_ID
+          domains: ${{ vars.RELAY_HOST }} ${{ vars.APP_HOST }}
+          vars: APNS_TOPIC APNS_KEY_ID APNS_TEAM_ID APP_TEAM_ID
           secrets: APNS_KEY
           # A new host waits for its certificate, which takes a few minutes the first time.
           minutes: 5
@@ -177,6 +178,8 @@ jobs:
           APNS_KEY_ID: ${{ vars.APNS_KEY_ID }}
           APNS_TEAM_ID: ${{ vars.APNS_TEAM_ID }}
           APNS_TOPIC: ${{ vars.APNS_TOPIC }}
+          APP_HOST: ${{ vars.APP_HOST }}
+          APP_TEAM_ID: ${{ vars.APP_TEAM_ID }}
 
   preview:
     needs: settings

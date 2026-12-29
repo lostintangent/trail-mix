@@ -451,7 +451,32 @@ describe('ending a registration', () => {
   });
 });
 
-test('anything but a push, a revoke or /health is not found', async () => {
+describe('the app’s sign-in', () => {
+  const association = 'https://app.trl.mx/.well-known/apple-app-site-association';
+
+  test('returns to a host that serves Apple the association naming the app', async () => {
+    const relaying = await relayWithKey({ APP_TEAM_ID: 'RHFNBL7EG4' });
+    const answer = await relaying.ask(new Request(association));
+    expect([answer.status, answer.headers.get('content-type')]).toEqual([200, 'application/json']);
+    expect(await answer.text()).toBe('{"webcredentials":{"apps":["RHFNBL7EG4.mx.trl.TrailMix"]}}');
+
+    for (const unset of [{}, { APP_TEAM_ID: 'RHFNBL7EG4', APNS_TOPIC: undefined }]) {
+      const without = await relayWithKey(unset);
+      expect((await without.ask(new Request(association))).status).toBe(404);
+    }
+  });
+
+  test('a return the app missed says where signing in finishes, and is never kept', async () => {
+    const relaying = await relayWithKey({ APP_TEAM_ID: 'RHFNBL7EG4' });
+    const answer = await relaying.ask(
+      new Request('https://app.trl.mx/oauth/callback?code=a-code&state=a-state'),
+    );
+    expect([answer.status, answer.headers.get('cache-control')]).toEqual([404, 'no-store']);
+    expect(await answer.text()).toContain('finishes in the Trail Mix app');
+  });
+});
+
+test('anything else is not found', async () => {
   const relaying = await relayWithKey();
   const notFound = [
     new Request(relaying.endpoint()),
