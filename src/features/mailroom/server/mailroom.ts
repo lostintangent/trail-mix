@@ -25,6 +25,7 @@ import {
   type MailProvider,
   type Preset,
   type PresetName,
+  type SyncWindow,
 } from '../../providers/index.ts';
 import {
   COMMANDS,
@@ -180,7 +181,7 @@ export class Mailroom extends DurableObject implements Contract {
     store: this.store,
     hint: (hint) => this.hint(hint),
     provider: (account) => this.connections.provider(account),
-    window: (account) => this.connected.windowOf(account),
+    window: (account) => this.syncWindow(account),
     settled: (account, error) => {
       if (error) report(error);
       // An account that needs signing in again stays so until the member does.
@@ -728,6 +729,11 @@ export class Mailroom extends DurableObject implements Contract {
    */
   protected imapCode(): Promise<ImapCode> {
     return loadImapCode();
+  }
+
+  /** How far back an account's sync reaches. The bench's Mailroom reaches all its mailbox here. */
+  protected syncWindow(account: AccountId): SyncWindow {
+    return this.connected.windowOf(account);
   }
 
   /** The provider an account is reached through, as it's made. A test's Mailroom watches it here. */
