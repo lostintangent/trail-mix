@@ -351,6 +351,41 @@ for (const type of BROWSERS) {
         expect(await shown(280)).toEqual({ reader: 280, sheet: 312 });
       });
 
+      test('scales a table laid out fixed as sent, rather than narrowing it to cut its cells off', async () => {
+        // As sent, and without the minimum width that kept it from narrowing.
+        for (const { name, html } of real.filter(({ name }) => name.startsWith('fixed-layout'))) {
+          for (const width of [280, 322, 366, 390, 600, 768]) {
+            const page = await browser.newPage({ viewport: { width, height: 800 } });
+            await show(page, [{ html, images: 'blocked' }]);
+            const seen = await page.locator('iframe').evaluate((frame: HTMLIFrameElement) => {
+              const document = frame.contentDocument as Document;
+              const reader = frame.parentElement?.parentElement as HTMLElement;
+              return {
+                reader: reader.clientWidth,
+                sheet: reader.scrollWidth,
+                scale: Number(/scale\((.+)\)/.exec(frame.style.transform)?.[1] ?? 1),
+                table: document.querySelector('table')?.getBoundingClientRect().width,
+                cut: [...document.querySelectorAll('th, td')]
+                  .filter((cell) => cell.scrollWidth > cell.clientWidth)
+                  .map((cell) => cell.textContent),
+              };
+            });
+            // As a 600 pixel table does: scaled to the reader, or to half size below 300 pixels.
+            const scale = Math.max(0.5, Math.min(1, seen.reader / 600));
+            expect({ name, width, ...seen }).toEqual({
+              name,
+              width,
+              reader: seen.reader,
+              sheet: Math.max(seen.reader, 600 * scale),
+              scale: expect.closeTo(scale, 5),
+              table: 600,
+              cut: [],
+            });
+            await page.close();
+          }
+        }
+      }, 30_000);
+
       test('breaks a run longer than any word, so it never widens a digest past the frame', async () => {
         const fitted = (page: Page) =>
           page.locator('iframe').evaluate((frame: HTMLIFrameElement) => {
@@ -694,6 +729,8 @@ const REAL: Record<string, { reply: string; quoted?: string }> = {
   },
   'dark-scheme.html': { reply: 'Permit 2026-0417 covers two nights' },
   'digest.html': { reply: 'Color Selection' },
+  'fixed-layout-statement.html': { reply: 'Opening balance' },
+  'fixed-layout-statement-no-min-width.html': { reply: 'Opening balance' },
   'fixed-width-statement.html': { reply: 'Your December statement for the account ending 4821' },
   'forward.html': { reply: 'Park at the north lot' },
   'github-notification.html': { reply: 'Should a loop allow a short road walk' },

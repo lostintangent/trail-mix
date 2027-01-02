@@ -132,11 +132,16 @@ export function sanitizeMail(
     return asFramed.style;
   };
   // A table set in pixels, by its style or else its attribute, carries that width, written after
-  // its style as text so the mail's own is never rewritten.
+  // its style as text so the mail's own is never rewritten. A table its style lays out fixed
+  // carries none: it never widens for what its cells hold, so narrowed it would cut them off, and
+  // it scales as sent instead. One laid out fixed by a class in the mail's own styles still
+  // narrows, a gap we accept until real mail shows it.
   const fitTable = (table: Element) => {
-    const width = pixelsOf(framedStyle(table).width || table.getAttribute('width'));
+    const { width, tableLayout } = framedStyle(table);
+    if (tableLayout === 'fixed') return;
+    const pixels = pixelsOf(width || table.getAttribute('width'));
     const style = table.getAttribute('style');
-    if (width) table.setAttribute('style', `${style ? `${style};` : ''}${WIDTH}:${width}px`);
+    if (pixels) table.setAttribute('style', `${style ? `${style};` : ''}${WIDTH}:${pixels}px`);
   };
   // A cell marks each side its style sets an inset at wider than a narrow frame keeps.
   const fitCell = (cell: Element) => {
