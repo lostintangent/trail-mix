@@ -126,9 +126,11 @@ function frameStyle(look: FrameLook): string {
   // the message scaling down. The mail's own rules still win. The host's width decides, not the
   // frame's, so the rules hold while the host widens the frame to measure wider mail, and the inset
   // is fixed, since one that grew with the frame would grow as it widens. A wider host shows tables
-  // as sent, since `min()` also changes how a table sets the width of a cell it lies in.
+  // as sent, since `min()` also changes how a table sets the width of a cell it lies in. A table set
+  // in pixels lets its minimum width go too, since a sender sets one to hold desktop mail at 600
+  // pixels, and its text reads better wrapped at full size than scaled to half.
   const narrow = `:root[${NARROW}]`;
-  const fit = `:where(${narrow} table[style*="${WIDTH}:"]){width:min(100%,var(${WIDTH}))!important}
+  const fit = `:where(${narrow} table[style*="${WIDTH}:"]){width:min(100%,var(${WIDTH}))!important;min-width:0!important}
 :where(${narrow} table:not([cellspacing],${SPACED})){border-spacing:0}
 :where(${narrow} table:not([cellpadding],${SPACED})>*>tr>*){padding:0}
 :where(${narrow} [${INSET}~=left]){padding-left:${NARROW_INSET}px!important}

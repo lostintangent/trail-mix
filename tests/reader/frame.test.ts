@@ -300,9 +300,10 @@ for (const type of BROWSERS) {
       });
 
       test('keeps a phone’s narrow rules while it widens the frame to scale wider mail', async () => {
-        // Set at 600 pixels that won't narrow, in a cell set 32 pixels in at each side.
+        // Set at 600 pixels and laid out fixed, so it can't narrow, in a cell set 32 pixels in at
+        // each side.
         const statement =
-          real.find(({ name }) => name === 'fixed-width-statement.html')?.html ?? '';
+          real.find(({ name }) => name === 'fixed-layout-inset-statement.html')?.html ?? '';
         const fitted = (page: Page) =>
           page.locator('iframe').evaluate((frame: HTMLIFrameElement) => {
             const document = frame.contentDocument as Document;
@@ -335,7 +336,7 @@ for (const type of BROWSERS) {
       test('scales wider mail to exactly the reader’s width, leaving no pixel to scroll sideways', async () => {
         // 624 pixels wide on a phone, which 322 / 624 scales back to a hair over 322.
         const statement =
-          real.find(({ name }) => name === 'fixed-width-statement.html')?.html ?? '';
+          real.find(({ name }) => name === 'fixed-layout-inset-statement.html')?.html ?? '';
         const shown = async (width: number) => {
           const page = await browser.newPage({ viewport: { width, height: 800 } });
           await show(page, [{ html: statement, images: 'blocked' }]);
@@ -353,23 +354,11 @@ for (const type of BROWSERS) {
 
       test('scales a table laid out fixed as sent, rather than narrowing it to cut its cells off', async () => {
         // As sent, and without the minimum width that kept it from narrowing.
-        for (const { name, html } of real.filter(({ name }) => name.startsWith('fixed-layout'))) {
+        for (const { name, html } of real.filter(({ name }) =>
+          name.startsWith('fixed-layout-statement'),
+        )) {
           for (const width of [280, 322, 366, 390, 600, 768]) {
-            const page = await browser.newPage({ viewport: { width, height: 800 } });
-            await show(page, [{ html, images: 'blocked' }]);
-            const seen = await page.locator('iframe').evaluate((frame: HTMLIFrameElement) => {
-              const document = frame.contentDocument as Document;
-              const reader = frame.parentElement?.parentElement as HTMLElement;
-              return {
-                reader: reader.clientWidth,
-                sheet: reader.scrollWidth,
-                scale: Number(/scale\((.+)\)/.exec(frame.style.transform)?.[1] ?? 1),
-                table: document.querySelector('table')?.getBoundingClientRect().width,
-                cut: [...document.querySelectorAll('th, td')]
-                  .filter((cell) => cell.scrollWidth > cell.clientWidth)
-                  .map((cell) => cell.textContent),
-              };
-            });
+            const seen = await fitAt(browser, html, width);
             // As a 600 pixel table does: scaled to the reader, or to half size below 300 pixels. The
             // transform keeps six digits of its scale.
             const scale = Math.max(0.5, Math.min(1, seen.reader / 600));
@@ -383,9 +372,47 @@ for (const type of BROWSERS) {
               table: 600,
               cut: [],
             });
-            await page.close();
           }
         }
+      }, 30_000);
+
+      test('wraps a table set in pixels at full size on a phone, though it sets a minimum width', async () => {
+        // A statement, and a receipt of percentage columns, each held at 600 pixels as sent.
+        const held = ['fixed-width-statement.html', 'percent-column-receipt.html'];
+        for (const { name, html } of real.filter(({ name }) => held.includes(name))) {
+          for (const width of [280, 322, 366, 390]) {
+            const { reader, sheet, scale, table, cut } = await fitAt(browser, html, width);
+            expect({ name, width, sheet, scale, within: table <= reader, cut }).toEqual({
+              name,
+              width,
+              sheet: reader,
+              scale: 1,
+              within: true,
+              cut: [],
+            });
+          }
+          // A wider host shows it as sent.
+          for (const width of [600, 768]) {
+            const { reader, sheet, table, cut } = await fitAt(browser, html, width);
+            expect({ name, width, sheet, table, cut }).toEqual({
+              name,
+              width,
+              sheet: reader,
+              table: 600,
+              cut: [],
+            });
+          }
+        }
+      }, 30_000);
+
+      test('scales a table whose numbers won’t wrap only as far as they take, on a phone', async () => {
+        const { html } = real.find(({ name }) => name === 'nowrap-transactions.html')!;
+        for (const width of [280, 322, 366, 390, 600, 768]) {
+          const { reader, sheet, cut } = await fitAt(browser, html, width);
+          expect({ width, sheet, cut }).toEqual({ width, sheet: reader, cut: [] });
+        }
+        // Its descriptions wrap, so it scales to about nine tenths rather than to 322 / 600.
+        expect((await fitAt(browser, html, 322)).scale).toBeGreaterThan(0.85);
       }, 30_000);
 
       test('breaks a run longer than any word, so it never widens a digest past the frame', async () => {
@@ -731,6 +758,9 @@ const REAL: Record<string, { reply: string; quoted?: string }> = {
   },
   'dark-scheme.html': { reply: 'Permit 2026-0417 covers two nights' },
   'digest.html': { reply: 'Color Selection' },
+  'fixed-layout-inset-statement.html': {
+    reply: 'Your January statement for the account ending 7730',
+  },
   'fixed-layout-statement.html': { reply: 'Opening balance' },
   'fixed-layout-statement-no-min-width.html': { reply: 'Opening balance' },
   'fixed-width-statement.html': { reply: 'Your December statement for the account ending 4821' },
@@ -743,6 +773,7 @@ const REAL: Record<string, { reply: string; quoted?: string }> = {
   'inline-reply.html': { reply: 'Should I bring the projector' },
   'navy-desk.html': { reply: 'A phone that moves from Wi-Fi' },
   'newsletter.html': { reply: 'The north ridge loop' },
+  'nowrap-transactions.html': { reply: 'Transfer from savings' },
   'light-only.html': { reply: 'Should two-digit years' },
   'narrow-digest.html': { reply: 'This week: what QUIC changed' },
   'narrow-digest-unspaced.html': { reply: 'This week: what QUIC changed' },
@@ -760,6 +791,7 @@ const REAL: Record<string, { reply: string; quoted?: string }> = {
   },
   'painted-newsletter.html': { reply: 'Warm when wet' },
   'pasted-colors.html': { reply: 'Bring a headlamp' },
+  'percent-column-receipt.html': { reply: 'Carbon trekking poles' },
   'plain-html.html': { reply: 'The cabin is booked' },
   'receipt.html': { reply: 'Trail runners, size 42' },
   'tinted-reply.html': { reply: 'See you at the trailhead' },
@@ -832,6 +864,31 @@ async function show(page: Page, mails: Shown[], navigate = true): Promise<Result
   const results = await page.evaluate((shown) => window.show(shown), mails);
   await framesShown(page, mails.length);
   return results;
+}
+
+/**
+ * How the reader fits a message on a page `width` pixels wide: the reader's width and what it
+ * scrolls, the frame's scale, the width of its table set at 600 pixels, and the text of each cell
+ * that cuts its content off.
+ */
+async function fitAt(browser: Browser, html: string, width: number) {
+  const page = await browser.newPage({ viewport: { width, height: 800 } });
+  await show(page, [{ html, images: 'blocked' }]);
+  const seen = await page.locator('iframe').evaluate((frame: HTMLIFrameElement) => {
+    const document = frame.contentDocument as Document;
+    const reader = frame.parentElement?.parentElement as HTMLElement;
+    return {
+      reader: reader.clientWidth,
+      sheet: reader.scrollWidth,
+      scale: Number(/scale\((.+)\)/.exec(frame.style.transform)?.[1] ?? 1),
+      table: document.querySelector('table[width="600"]')?.getBoundingClientRect().width ?? 0,
+      cut: [...document.querySelectorAll('th, td')]
+        .filter((cell) => cell.scrollWidth > cell.clientWidth)
+        .map((cell) => cell.textContent),
+    };
+  });
+  await page.close();
+  return seen;
 }
 
 /**
