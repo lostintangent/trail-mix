@@ -370,14 +370,16 @@ for (const type of BROWSERS) {
                   .map((cell) => cell.textContent),
               };
             });
-            // As a 600 pixel table does: scaled to the reader, or to half size below 300 pixels.
+            // As a 600 pixel table does: scaled to the reader, or to half size below 300 pixels. The
+            // transform keeps six digits of its scale.
             const scale = Math.max(0.5, Math.min(1, seen.reader / 600));
-            expect({ name, width, ...seen }).toEqual({
+            const rounded = (scale: number) => Math.round(scale * 1e4) / 1e4;
+            expect({ name, width, ...seen, scale: rounded(seen.scale) }).toEqual({
               name,
               width,
               reader: seen.reader,
               sheet: Math.max(seen.reader, 600 * scale),
-              scale: expect.closeTo(scale, 5),
+              scale: rounded(scale),
               table: 600,
               cut: [],
             });
